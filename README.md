@@ -46,6 +46,8 @@ ZIP 다운로드 → 압축 해제 → QGIS 실행 → 레이어 추가 → 속�
 
 Chrome for Testing의 실행 파일 경로를 환경 변수 `CHROME_BIN`에 지정하면 아래 검사를 실행할 수 있습니다.
 
+브라우저 검사는 임시 프로필에서 실행합니다. macOS에서는 `scripts/verify-column-resize.mjs`가 `--use-mock-keychain`을 추가해 사용자 키체인 인증 요청을 방지합니다. 임시 검증 스크립트에서도 이 실행 경로를 재사용하거나, Chrome을 직접 실행할 때는 macOS에서만 같은 옵션을 추가하세요.
+
 | 명령 | 검사 내용 |
 | --- | --- |
 | `npm run verify:reopen` | 재분석 시 열 배치·정렬 유지, 파일 교체와 선택 취소 |

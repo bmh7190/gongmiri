@@ -260,6 +260,7 @@ try {
   const viewerUrl = `chrome-extension://${extensionId}/extension/viewer.html`;
   chromeProcess = spawn(findChromeExecutable(), [
     "--headless=new",
+    ...(process.platform === "darwin" ? ["--use-mock-keychain"] : []),
     ...(process.platform === "linux" && process.env.CI === "true" ? ["--no-sandbox"] : []),
     "--use-angle=swiftshader",
     "--enable-unsafe-swiftshader",
