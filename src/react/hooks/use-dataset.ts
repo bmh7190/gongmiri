@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from "react";
+import { inspectZipEntries } from "../../domain/inspect-zip";
+import type { ParseInput, ParseProgress, ParseSettings } from "../../domain/parser-protocol";
+import type { ParsedDataset, ZipInspection } from "../../domain/types";
+import type { InvalidZipIssue } from "../../features/invalid-zip/InvalidZipDialog";
+import { parseInWorker } from "./parser-client";
+
+type Source = { inspection: ZipInspection; input: ParseInput };
+type DatasetState =
+  | { phase: "empty" | "reading" }
+  | { phase: "invalid"; issue: InvalidZipIssue }
+  | { phase: "chooseSrid"; source: Source }
+  | { phase: "parsing"; source: Source; progress?: ParseProgress }
+  | { phase: "ready"; source: Source; dataset: ParsedDataset }
+  | { phase: "error"; source?: Source; errorKey: string };
+
+export function useDataset() {
+  const [state, setState] = useState<DatasetState>({ phase: "empty" });
+  const current = useRef<AbortController | null>(null);
+  const source = "source" in state ? state.source : undefined;
+
+  useEffect(() => () => current.current?.abort(), []);
+
+  function beginJob() {
+    current.current?.abort();
+    current.current = new AbortController();
+    return current.current.signal;
+  }
+
+  async function run(next: Source) {
+    if (!next.inspection.hasPrj && !next.input.srid) {
+      setState({ phase: "chooseSrid", source: next });
+      return;
+    }
+    const signal = beginJob();
+    setState({ phase: "parsing", source: next });
+    try {
+      const dataset = await parseInWorker(next.input, signal, (progress) => {
+        setState({ phase: "parsing", source: next, progress });
+      });
+      if (signal.aborted) return;
+      const input = { ...next.input, mode: dataset.mode, allowAutoQuick: false };
+      setState({ phase: "ready", source: { ...next, input }, dataset });
+    } catch (error) {
+      if (signal.aborted) return;
+      const errorKey = error instanceof Error && error.message === "noShpLayer"
+        ? "error.noShpLayer" : "error.workerFailed";
+      setState({ phase: "error", source: next, errorKey });
+    }
+  }
+
+  async function openFile(file: File) {
+    const signal = beginJob();
+    if (!/\.zip$/i.test(file.name)) {
+      setState({ phase: "error", errorKey: "error.zipOnly" });
+      return;
+    }
+    setState({ phase: "reading" });
+    try {
+      const buffer = await file.arrayBuffer();
+      if (signal.aborted) return;
+      const inspection = await inspectZipEntries(buffer);
+      if (signal.aborted) return;
+      if (!inspection.hasValidLayer) {
+        setState({ phase: "invalid", issue: { fileName: file.name, layers: inspection.layers } });
+        return;
+      }
+      const input: ParseInput = {
+        buffer, fileName: file.name, fileBytes: file.size,
+        encoding: "auto", srid: null, mode: "full", allowAutoQuick: true,
+      };
+      void run({ inspection, input });
+    } catch {
+      if (!signal.aborted) setState({ phase: "error", errorKey: "error.zipReadFailed" });
+    }
+  }
+
+  function changeSettings(change: Partial<ParseSettings>) {
+    if (!source || change.mode === source.input.mode) return;
+    const input = { ...source.input, ...change };
+    if (change.mode) input.allowAutoQuick = false;
+    void run({ inspection: source.inspection, input });
+  }
+
+  function cancel() {
+    current.current?.abort();
+    setState({ phase: "error", errorKey: "error.cancelled", source });
+  }
+
+  return {
+    state,
+    source,
+    openFile,
+    cancel,
+    changeSettings,
+    retry: () => source && void run(source),
+    closeInvalid: () => setState({ phase: "empty" }),
+  };
+}
