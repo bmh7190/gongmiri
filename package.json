@@ -15,6 +15,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "verify:extension": "node scripts/verify-extension.mjs",
+    "verify:reopen": "node scripts/verify-column-resize.mjs --popup --reopen",
     "verify:export": "node scripts/verify-column-resize.mjs --export",
     "verify:popup-scroll": "node scripts/verify-column-resize.mjs --popup && node scripts/verify-column-resize.mjs --popup --short-table",
     "verify:invalid-zip-dialog": "node scripts/verify-column-resize.mjs --popup --invalid-zip",

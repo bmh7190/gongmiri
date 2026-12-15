@@ -48,6 +48,7 @@ Chrome for Testing의 실행 파일 경로를 환경 변수 `CHROME_BIN`에 지�
 
 | 명령 | 검사 내용 |
 | --- | --- |
+| `npm run verify:reopen` | 다른 ZIP 열기, 선택 취소 및 좌표계 대기 중 파일 교체 |
 | `npm run verify:export` | Full CSV와 Quick GeoJSON의 파일명, 원본 속성, 행 키, 좌표 |
 | `npm run verify:popup-scroll` | 긴 표와 짧은 표의 정렬, 선택, 스크롤 |
 | `npm run verify:invalid-zip-dialog` | 필수 파일 누락 안내와 파일 다시 선택 |
@@ -74,6 +75,7 @@ Chrome for Testing의 실행 파일 경로를 환경 변수 `CHROME_BIN`에 지�
 
 ### 1) ZIP 업로드 · 파일 검사
 - Shapefile ZIP Drag & Drop / 파일 선택
+- 좌표계 선택 중이거나 분석을 마친 뒤에는 헤더의 **다른 ZIP 열기**로 파일을 바꿀 수 있습니다. 선택을 취소하면 기존 화면이 유지됩니다.
 - 같은 폴더에서 이름이 같은 `.shp`, `.dbf`, `.shx`를 하나의 레이어로 묶습니다. 다른 폴더의 동명 레이어는 따로 처리합니다.
 - 완전한 레이어만 열고, 필수 파일이 빠진 레이어의 이름을 표시합니다.
 - 자동 모드는 레이어별 CPG를 사용하며, 인식할 수 없는 경우 UTF-8로 읽습니다. 인코딩을 직접 선택하면 모든 레이어에 선택값을 적용합니다.

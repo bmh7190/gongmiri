@@ -31,7 +31,10 @@ export default function App() {
   return (
     <main className="react-app">
       <a className="react-skip-link" href="#viewer-content">{t("common.skipToContent")}</a>
-      <AppHeader downloadDetection={downloadDetection}>
+      <AppHeader
+        downloadDetection={downloadDetection}
+        onOpenFile={dataset || state.phase === "chooseSrid" ? () => fileInput.current?.click() : undefined}
+      >
         {source && (
           <DatasetControls
             inspection={source.inspection}
@@ -62,7 +65,20 @@ export default function App() {
         tabIndex={-1}
         className={`react-grid${empty ? " is-empty" : ""}${showDropZone ? "" : " is-viewer"}`}
       >
-        {showDropZone && <FileDropZone inputRef={fileInput} onFile={openFile} showHint={empty} />}
+        <input
+          id="zip-file"
+          ref={fileInput}
+          className="react-zip-input"
+          type="file"
+          hidden={!showDropZone}
+          accept=".zip,application/zip"
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void openFile(file);
+          }}
+        />
+        {showDropZone && <FileDropZone inputId="zip-file" onFile={openFile} showHint={empty} />}
         <div className={`react-status${dataset ? " has-result" : ""}`} aria-busy={loading}>
           {loading && (
             <ParseProgress
