@@ -1,6 +1,7 @@
 import { QUICK_PREVIEW_LIMIT } from "./prepare-dataset";
 import type {
   CategoryStop,
+  ColumnStat,
   FeatureCollectionGeometry,
   NumericSummary,
   SizeStop,
@@ -84,24 +85,30 @@ export const buildCategoryStops = (
   return stops;
 };
 
-export const buildNumericStops = (
+export function buildNumericStops(
   collection: FeatureCollectionGeometry,
-  field: string,
+  column: string | Pick<ColumnStat, "name" | "numericSummary">,
   scale: VisualizationNumericScale,
   palette = CONTINUOUS_PALETTE,
-): NumericStopsResult => {
-  const values = collectNumericValues(collection, field);
-  if (!values.length) return { stops: [], domain: null };
-  if (values.length === 1) {
-    return { stops: [{ value: values[0]!, color: palette[palette.length - 1]! }], domain: [values[0]!, values[0]!] };
+): NumericStopsResult {
+  if (scale === "equal") {
+    // A field name alone requires one pass. The viewer already has the range.
+    const range = typeof column === "string" ? numericRange(collection, column) : column.numericSummary;
+    if (!range) return { stops: [], domain: null };
+    const domain: [number, number] = [range.min, range.max];
+    return { stops: buildEqualStops(domain, palette), domain };
   }
-  const domain: [number, number] = [values[0]!, values[values.length - 1]!];
-  const stops =
-    scale === "equal"
-      ? buildEqualStops(domain, palette)
-      : buildQuantileStops(values, palette);
-  return { stops, domain };
-};
+
+  const field = typeof column === "string" ? column : column.name;
+  const values: number[] = [];
+  forEachNumericValue(collection, field, value => values.push(value));
+  values.sort((a, b) => a - b);
+  if (!values.length) return { stops: [], domain: null };
+  return {
+    stops: buildQuantileStops(values, palette),
+    domain: [values[0], values[values.length - 1]],
+  };
+}
 
 export function buildPointSizeStops(
   summary: NumericSummary | null | undefined,
@@ -145,21 +152,28 @@ export function extractPointCollection(
   return points;
 }
 
-const collectNumericValues = (
+function forEachNumericValue(
   collection: FeatureCollectionGeometry,
   field: string,
-): number[] => {
-  const values: number[] = [];
-  for (const feature of collection.features ?? []) {
+  visit: (value: number) => void,
+) {
+  for (const feature of collection.features) {
     const value = feature.properties?.[field];
     if (value === null || value === undefined) continue;
     const numeric = Number(value);
-    if (!Number.isFinite(numeric)) continue;
-    values.push(numeric);
+    if (Number.isFinite(numeric)) visit(numeric);
   }
-  values.sort((a, b) => a - b);
-  return values;
-};
+}
+
+function numericRange(collection: FeatureCollectionGeometry, field: string) {
+  let min = Infinity;
+  let max = -Infinity;
+  forEachNumericValue(collection, field, value => {
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  });
+  return min === Infinity ? null : { min, max };
+}
 
 const buildEqualStops = (
   domain: [number, number],

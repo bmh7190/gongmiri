@@ -28,11 +28,13 @@ export function useVisualization(dataset?: ParsedDataset) {
       ? buildCategoryStops(collection, categoryField) : [],
     [collection, colorMode, categoryField],
   );
-  const numeric = useMemo(
-    () => collection && colorMode === "continuous" && numericField
-      ? buildNumericStops(collection, numericField, numericScale) : { stops: [], domain: null },
-    [collection, colorMode, numericField, numericScale],
-  );
+  const numeric = useMemo(() => {
+    if (!collection || colorMode !== "continuous" || !numericField) {
+      return { stops: [], domain: null };
+    }
+    const column = columns?.find(item => item.name === numericField);
+    return column ? buildNumericStops(collection, column, numericScale) : { stops: [], domain: null };
+  }, [collection, columns, colorMode, numericField, numericScale]);
 
   const visualization = useMemo<VisualizationConfig>(() => {
     const summary = columns?.find((column) => column.name === pointSizeField)?.numericSummary;
