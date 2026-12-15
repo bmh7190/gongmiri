@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import JSZip from "jszip";
+import { setFileInput, waitFor } from "./browser/cdp.mjs";
 
-export async function checkReopen(cdp, waitFor, fixturePath) {
+export async function checkReopen(cdp, fixturePath) {
   const zip = await JSZip.loadAsync(await readFile(fixturePath));
   const projection = Object.keys(zip.files).find(name => name.endsWith(".prj"));
   assert.ok(projection);
@@ -15,13 +16,6 @@ export async function checkReopen(cdp, waitFor, fixturePath) {
     () => cdp.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`),
     selector,
   );
-  const chooseFile = async file => {
-    const { root } = await cdp.send("DOM.getDocument", { depth: 1 });
-    const { nodeId } = await cdp.send("DOM.querySelector", {
-      nodeId: root.nodeId, selector: 'input[type="file"]',
-    });
-    await cdp.send("DOM.setFileInputFiles", { nodeId, files: [file] });
-  };
   const openPicker = async () => {
     await waitForSelector(".react-open-zip");
     // Observe the input activation without opening the OS picker on CI.
@@ -96,12 +90,12 @@ export async function checkReopen(cdp, waitFor, fixturePath) {
   }
 
   await openPicker();
-  await chooseFile(brokenPath);
+  await setFileInput(cdp, brokenPath);
   await waitForSelector(".requires-srid");
   assert.ok(await cdp.evaluate("document.querySelector('.react-status').innerText.includes(" +
     JSON.stringify(projection.slice(0, -4)) + ")"));
   await openPicker();
-  await chooseFile(fixturePath);
+  await setFileInput(cdp, fixturePath);
   await waitForSelector(ready);
   await waitForSelector(full);
   assert.ok(await cdp.evaluate("document.querySelector('.dataset-summary__file').innerText.includes('browser-fixture.zip')"));
