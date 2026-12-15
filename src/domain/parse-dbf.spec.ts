@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import iconv from "iconv-lite";
 import { createCsv, createGeoJson } from "./export-data";
 import { summarizeCollection } from "./summarize-collection";
-import { collection } from "./test-fixtures";
+import { collection, singleFieldDbf } from "./test-fixtures";
 import { parseEncodingLabel } from "./inspect-zip";
 import { parseDbfProperties } from "./parse-dbf";
 
@@ -63,25 +63,6 @@ describe("encoding labels", () => {
   });
 });
 
-function singleFieldDbf(type: "N" | "D", width: number, values: string[]) {
-  const record = width + 1;
-  const bytes = new Uint8Array(65 + record * values.length + 1);
-  const view = new DataView(bytes.buffer);
-  bytes.set([3, 126, 12, 15]);
-  view.setUint32(4, values.length, true);
-  view.setUint16(8, 65, true);
-  view.setUint16(10, record, true);
-  bytes.set(new TextEncoder().encode("VALUE"), 32);
-  bytes[43] = type.charCodeAt(0);
-  bytes[48] = width;
-  bytes[64] = 13;
-  values.forEach((s, i) => bytes.set(
-    new TextEncoder().encode(" " + s.padStart(width)), 65 + i * record,
-  ));
-  bytes[bytes.length - 1] = 26;
-  return bytes.buffer;
-}
-
 describe("DBF field values", () => {
   function parse(type: "N" | "D", width: number, values: string[]) {
     const data = collection(values.length);
@@ -98,6 +79,19 @@ describe("DBF field values", () => {
       .toEqual(["0,00042", "1," + ids[1], "2," + ids[2], "3,"]);
     expect(JSON.parse(createGeoJson(data)).features[2].properties.VALUE).toBe(ids[2]);
     expect(summarizeCollection(data, "test").columns[0]).toMatchObject({ uniqueCount: 3, dataType: "string" });
+  });
+
+  it("checks signed integers across the source without changing safe numeric samples", () => {
+    const sample = (last: string) => parseDbfProperties(
+      singleFieldDbf("N", 19, ["00042", "-7.5", last]), undefined, "auto", [1, 0],
+    ).map(row => row.VALUE);
+    expect(sample("-9007199254740992")).toEqual(["-7.5", "00042"]);
+    expect(sample("9007199254740991")).toEqual([-7.5, 42]);
+  });
+
+  it("rejects sample indices outside the DBF", () => {
+    const dbf = singleFieldDbf("N", 10, ["34"]);
+    expect(() => parseDbfProperties(dbf, undefined, "auto", [1])).toThrow("invalidDbfRecord");
   });
 
   it("counts blanks as missing without disqualifying numeric columns", () => {

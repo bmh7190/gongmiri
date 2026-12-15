@@ -81,9 +81,9 @@ describe("quick previews", () => {
       coordinates: 100,
     });
 
-    const sampled = sampleShapefileLayer(layer.shp, layer.shx, layer.dbf, 10);
+    const sampled = sampleShapefileLayer(layer.shp, layer.shx, 10);
     const geometries = parseShapefileGeometries(sampled.shp);
-    const properties = parseDbfProperties(sampled.dbf!, "UTF-8", "utf-8");
+    const properties = parseDbfProperties(layer.dbf, "UTF-8", "utf-8", sampled.selectedIndices);
     expect(sampled.selectedIndices).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80, 90]);
     expect(geometries).toHaveLength(10);
     expect(properties).toHaveLength(10);

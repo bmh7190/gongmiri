@@ -64,12 +64,12 @@ export async function parseArchive(
       continue;
     }
     const sample = target < records
-      ? sampleShapefileLayer(layer.shp, layer.shx, layer.dbf, target)
+      ? sampleShapefileLayer(layer.shp, layer.shx, target)
       : undefined;
     step("reprojecting", 0.15);
     const geometries = parseShapefileGeometries(sample?.shp ?? layer.shp, projection);
     step("parsingAttributes", 0.55);
-    const rows = parseDbfProperties(sample?.dbf ?? layer.dbf, layer.cpg, input.encoding);
+    const rows = parseDbfProperties(layer.dbf, layer.cpg, input.encoding, sample?.selectedIndices);
     if (geometries.length !== (sample?.selectedIndices.length ?? records) || rows.length !== geometries.length) {
       throw new ParserFailure("parseFailed");
     }

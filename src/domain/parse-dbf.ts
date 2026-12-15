@@ -25,6 +25,15 @@ function calendarDate(text: string) {
   return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) ? date : null;
 }
 
+// Check the original column: the unsafe integer may be outside the Quick sample.
+function hasUnsafeInteger(records: number, raw: (row: number) => string): boolean {
+  for (let row = 0; row < records; row++) {
+    const text = raw(row);
+    if (/^[+-]?\d{16,}$/.test(text) && !Number.isSafeInteger(Number(text))) return true;
+  }
+  return false;
+}
+
 function decodeValue(type: string, text: string) {
   switch (type) {
     case "N":
@@ -33,7 +42,6 @@ function decodeValue(type: string, text: string) {
       if (!text) return null;
       const value = Number(text);
       if (!Number.isFinite(value)) return null;
-      if (!Number.isSafeInteger(value) && /^[+-]?\d+$/.test(text)) return text;
       return value;
     }
     case "D": return calendarDate(text);
@@ -46,8 +54,12 @@ export function parseDbfProperties(
   buffer: ArrayBuffer,
   cpg: string | undefined,
   choice: EncodingOption,
+  selectedIndices?: readonly number[],
 ): Record<string, unknown>[] {
   const { records, headerBytes, recordBytes } = readDbfHeader(buffer);
+  if (selectedIndices?.some(row => !Number.isInteger(row) || row < 0 || row >= records)) {
+    throw new Error("invalidDbfRecord");
+  }
   const encoding = resolveDbfEncoding(cpg, choice);
   const decoder = new TextDecoder(encoding === "utf-8" ? "utf-8" : "euc-kr");
   const bytes = new Uint8Array(buffer);
@@ -55,7 +67,8 @@ export function parseDbfProperties(
     decoder.decode(bytes.subarray(start, start + length)).replaceAll("\0", "").trim();
 
   // Keep physical row positions aligned with SHP records, including null shapes.
-  const rows: Record<string, unknown>[] = Array.from({ length: records }, () => Object.create(null));
+  const length = selectedIndices?.length ?? records;
+  const rows: Record<string, unknown>[] = Array.from({ length }, () => Object.create(null));
   let offset = 1; // Each record starts with the deletion flag.
   for (let field = 32; field < headerBytes; field += 32) {
     if (bytes[field] === 0x0d) return rows;
@@ -67,19 +80,10 @@ export function parseDbfProperties(
 
     const raw = (row: number) => read(headerBytes + row * recordBytes + offset, width);
     const numeric = type === "N" || type === "F" || type === "O";
-    let preserveText = false;
-    for (let i = 0; i < records; i++) {
-      const value = decodeValue(type, raw(i));
-      if (numeric && typeof value === "string") {
-        preserveText = true;
-        break;
-      }
-      rows[i][name] = value;
-    }
-    // One unsafe integer makes this an identifier column. Re-read earlier rows
-    // from the original bytes so even leading zeros survive the conversion.
-    if (preserveText) {
-      for (let i = 0; i < records; i++) rows[i][name] = raw(i) || null;
+    const preserveText = numeric && width >= 16 && hasUnsafeInteger(records, raw);
+    for (let i = 0; i < rows.length; i++) {
+      const text = raw(selectedIndices?.[i] ?? i);
+      rows[i][name] = preserveText ? text || null : decodeValue(type, text);
     }
     offset += width;
   }
