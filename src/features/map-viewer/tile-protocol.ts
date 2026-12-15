@@ -2,10 +2,7 @@ import * as maplibregl from "maplibre-gl";
 import geojsonvt from "geojson-vt";
 import vtpbf from "vt-pbf";
 import type { FeatureCollectionGeometry } from "../../domain/types";
-
-export const TILE_PROTOCOL = "gongmiri-geojsonvt";
-export const TILE_LAYER_NAME = "gongmiri";
-export const TILE_MAX_ZOOM = 14;
+import { TILE_LAYER_NAME, TILE_MAX_ZOOM, TILE_PROTOCOL } from "./tile-constants";
 
 type TileIndex = ReturnType<typeof geojsonvt>;
 const indexes = new Map<string, TileIndex>();
