@@ -3,6 +3,7 @@ import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
 import { renderToStaticMarkup } from "react-dom/server";
 import { messages } from "../../locales/messages";
+import { exportProjection, getSridOption, type ExportProjection } from "../../domain/srid";
 import type { FeatureCollectionGeometry } from "../../domain/types";
 import ExportDialog from "./ExportDialog";
 
@@ -28,7 +29,11 @@ const createI18n = async () => {
   return i18n;
 };
 
-const renderDialog = async (initialFormat: "csv" | "geojson", fields = ["score", "name"]) => {
+const renderDialog = async (
+  initialFormat: "csv" | "geojson",
+  fields = ["score", "name"],
+  sourceProjection: ExportProjection = { kind: "available", projection: getSridOption(5179)!.proj4, code: 5179 },
+) => {
   const i18n = await createI18n();
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
@@ -36,8 +41,7 @@ const renderDialog = async (initialFormat: "csv" | "geojson", fields = ["score",
         collection={source}
         fileName="sample.zip"
         parseMode="full"
-        sourceProjection="+proj=tmerc +lat_0=38 +lon_0=127"
-        sourceProjectionLabel="EPSG:5179"
+        sourceProjection={sourceProjection}
         allFields={["name", "score"]}
         defaultFields={fields}
         initialFormat={initialFormat}
@@ -48,6 +52,30 @@ const renderDialog = async (initialFormat: "csv" | "geojson", fields = ["score",
 };
 
 describe("ExportDialog", () => {
+  const single = { hasPrj: true, mixedProjections: false, prjText: getSridOption(5186)!.proj4 };
+  const mixed = { hasPrj: true, mixedProjections: true };
+  const missing = { hasPrj: false, mixedProjections: false };
+  const projection = getSridOption(5186)!.proj4;
+  it.each([
+    ["same PRJ", { ...single, detectedSridCode: 5186 }, null, projection, "EPSG:5186"],
+    ["unnamed PRJ", single, null, projection, "Use file PRJ"],
+    ["mixed PRJs", mixed, null, null, "Mixed source coordinate systems"],
+    ["override all", mixed, 5186, projection, "EPSG:5186"],
+    ["override missing only", { ...mixed, hasPrj: false }, 5186, null, "Mixed source coordinate systems"],
+    ["all missing", missing, 5186, projection, "EPSG:5186"],
+    ["unknown", missing, null, null, "Source coordinates unavailable"],
+    ["manual WGS84", single, 4326, null, "Source coordinates · WGS84"],
+    ["file WGS84", { ...single, prjText: getSridOption(4326)!.proj4, detectedSridCode: 4326 }, null, null, "Source coordinates · WGS84"],
+  ] as const)("matches original-coordinate availability and explanation for %s", async (_, inspection, override, expected, label) => {
+    const sourceOption = exportProjection(inspection, override);
+    expect(sourceOption.projection).toBe(expected);
+    const html = await renderDialog("geojson", ["score"], sourceOption);
+    const option = html.match(/<option [^>]*value="source"[^>]*>[^<]*<\/option>/)?.[0];
+    expect(option).toContain(label);
+    expect(option?.includes("disabled")).toBe(expected === null);
+    expect(html).toMatch(/<option [^>]*value="wgs84"[^>]*selected/);
+  });
+
   it.each(["csv", "geojson"] as const)("does not reselect hidden fields for %s", async format => {
     const html = await renderDialog(format, []);
     expect(html).toContain("Included fields 0/2");

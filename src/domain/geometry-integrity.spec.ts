@@ -92,7 +92,7 @@ describe("좌표 및 속성 정합성", () => {
       expect(feature.geometry.coordinates[1]).toBeCloseTo(38, 6);
     }
     expect.soft(inspection.mixedProjections).toBe(false);
-    expect(exportProjection(inspection, null)).not.toBeNull();
+    expect(exportProjection(inspection, null)).toMatchObject({ kind: "available", projection: expect.any(String) });
   });
 
   it.each(["LineString", "Polygon"] as const)("원본 좌표 내보내기에서 %s의 경계를 실제 좌표로 계산한다", async type => {

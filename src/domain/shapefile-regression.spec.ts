@@ -170,8 +170,10 @@ describe("여러 레이어와 속성 보존", () => {
     const other = { ...second, prj: new TextEncoder().encode(getSridOption(5186)!.proj4) };
     const inspection = await inspectZipEntries(await archive({ one: first, two: other }));
     expect(inspection.hasPrj).toBe(true);
-    expect(exportProjection(inspection, null)).toBeNull();
-    expect(exportProjection(inspection, 5186)).toBe(getSridOption(5186)!.proj4);
+    expect(exportProjection(inspection, null)).toEqual({ kind: "mixed", projection: null });
+    expect(exportProjection(inspection, 5186)).toEqual({
+      kind: "available", code: 5186, projection: getSridOption(5186)!.proj4,
+    });
   });
 
   it("DBF 행 수가 SHX 레코드 수와 다르면 병합을 거부한다", async () => {
@@ -192,7 +194,7 @@ describe("여러 레이어와 속성 보존", () => {
     const layers = { geo: first, projected: { shp, shx, dbf } };
     const inspection = await inspectZipEntries(await archive(layers));
     expect(inspection.hasPrj).toBe(false);
-    expect(exportProjection(inspection, 5186)).toBeNull();
+    expect(exportProjection(inspection, 5186)).toEqual({ kind: "mixed", projection: null });
     for (const { geometry } of (await parse(layers, 5186)).features) {
       if (geometry?.type !== "Point") throw new Error("점 도형 누락");
       expect(geometry.coordinates[0]).toBeCloseTo(127);

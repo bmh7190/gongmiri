@@ -76,9 +76,23 @@ export function projectionFromPrj(text: string): string {
   return text;
 }
 
-export function exportProjection(inspection: ZipInspection, override: SridCode | null) {
-  if (inspection.mixedProjections && (!inspection.hasPrj || !override)) return null;
-  if (override) return override === 4326 ? null : getSridOption(override)?.proj4 ?? null;
-  if (!inspection.prjText || inspection.detectedSridCode === 4326) return null;
-  return projectionFromPrj(inspection.prjText);
+export type ExportProjection =
+  | { kind: "available"; projection: string; code?: SridCode }
+  | { kind: "mixed" | "wgs84" | "unavailable"; projection: null };
+
+export function exportProjection(
+  inspection: Pick<ZipInspection, "hasPrj" | "mixedProjections" | "prjText" | "detectedSridCode">,
+  override: SridCode | null,
+): ExportProjection {
+  // With partial PRJs a manual choice applies only to the missing layers.
+  if (inspection.mixedProjections && (!inspection.hasPrj || !override)) {
+    return { kind: "mixed", projection: null };
+  }
+  const code = override ?? inspection.detectedSridCode;
+  if (code === 4326) return { kind: "wgs84", projection: null };
+  const projection = override
+    ? getSridOption(override)?.proj4
+    : inspection.prjText && projectionFromPrj(inspection.prjText);
+  if (!projection) return { kind: "unavailable", projection: null };
+  return { kind: "available", projection, code };
 }
