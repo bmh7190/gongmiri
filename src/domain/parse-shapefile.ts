@@ -1,7 +1,7 @@
 import type { Geometry, Position } from "geojson";
 import proj4 from "proj4";
 import { parseShp } from "shpjs";
-import { computeBounds } from "./feature-collection";
+import { computeBounds, refreshBounds } from "./feature-collection";
 
 const MULTIPOINT_Z = 18;
 
@@ -58,7 +58,14 @@ export function parseShapefileGeometries(
   sourceProjection?: string,
 ): (Geometry | null)[] {
   const type = new DataView(buffer).getUint32(32, true);
-  return type === MULTIPOINT_Z
-    ? parseMultiPointZ(buffer, sourceProjection)
-    : parseShp(buffer, sourceProjection);
+  if (type === MULTIPOINT_Z) return parseMultiPointZ(buffer, sourceProjection);
+  const geometries = parseShp(buffer, sourceProjection);
+  // shpjs projects the two opposite corners of the source box. In WGS84
+  // another vertex may now be the northernmost or southernmost point.
+  if (sourceProjection) {
+    for (const geometry of geometries) {
+      if (geometry?.bbox) refreshBounds(geometry);
+    }
+  }
+  return geometries;
 }

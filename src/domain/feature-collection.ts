@@ -1,7 +1,7 @@
 import type { Geometry, Position } from "geojson";
 import type { FeatureCollectionGeometry, FeatureGeometry, FeatureId } from "./types";
 
-// Full datasets have contiguous one-based IDs. Only sparse previews need a separate index.
+// Sampling and deleted records can both leave gaps in the one-based IDs.
 export function createFeatureLookup({ features }: FeatureCollectionGeometry) {
   if (features.every((feature, row) => feature.id === row + 1)) {
     return (id: FeatureId) => features[Number(id) - 1];
@@ -66,3 +66,18 @@ export const computeBounds = (
     ? [[minX, minY], [maxX, maxY]]
     : null;
 };
+
+// Only update existing boxes on newly parsed or exported data. Reprojection preserves Z.
+export function refreshBounds(output: Geometry | FeatureGeometry | FeatureCollectionGeometry) {
+  if (!output.bbox) return;
+  const source = output.type === "Feature" ? output.geometry : output;
+  const bounds = source && computeBounds(source);
+  if (!bounds) {
+    delete output.bbox;
+    return;
+  }
+  const [[minX, minY], [maxX, maxY]] = bounds;
+  output.bbox = output.bbox.length === 6
+    ? [minX, minY, output.bbox[2], maxX, maxY, output.bbox[5]]
+    : [minX, minY, maxX, maxY];
+}
