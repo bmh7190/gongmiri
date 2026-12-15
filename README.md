@@ -49,7 +49,7 @@ Chrome for Testing의 실행 파일 경로를 환경 변수 `CHROME_BIN`에 지�
 | 명령 | 검사 내용 |
 | --- | --- |
 | `npm run verify:reopen` | 재분석 시 열 배치·정렬 유지, 파일 교체와 선택 취소 |
-| `npm run verify:export` | Full CSV와 Quick GeoJSON의 파일명, 원본 속성, 행 키, 좌표 |
+| `npm run verify:export` | Full CSV와 Quick GeoJSON의 파일명·데이터, 검색 후 열 선택, Esc·배경 클릭과 포커스 복귀 |
 | `npm run verify:popup-scroll` | 긴 표와 짧은 표의 정렬, 선택, 스크롤 |
 | `npm run verify:invalid-zip-dialog` | 필수 파일 누락 안내와 파일 다시 선택 |
 | `npm run verify:download-permission` | 이미 권한이 있는 환경의 토글과 배지 초기화 |
