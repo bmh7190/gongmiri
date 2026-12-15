@@ -1,21 +1,14 @@
-import {
-  useCallback,
-  useMemo,
-  useReducer,
-  useState,
-} from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DataGrid,
   type Column as GridColumn,
-  type SortColumn as GridSortColumn,
 } from "react-data-grid";
 import "react-data-grid/lib/styles.css";
 import ColumnManager from "./ColumnManager";
-import { initialLayout, resolveLayout, updateLayout } from "./column-layout";
+import type { TableState } from "./use-table-state";
 import { useContainedGridInteraction } from "./use-contained-grid-interaction";
 import type {
-  ColumnStat,
   FeatureCollectionGeometry,
   FeatureId,
 } from "../../domain/types";
@@ -39,7 +32,7 @@ const getGridRowKey = (row: GridAttributeRow) => row.id;
 
 type AttributeTableProps = {
   collection: FeatureCollectionGeometry;
-  columns: ColumnStat[];
+  table: TableState;
   selectedId: FeatureId | null;
   onSelect: (id: FeatureId) => void;
   onExport?: (trigger: HTMLButtonElement, visibleFields: string[]) => void;
@@ -69,26 +62,15 @@ const estimateWidth = (values: unknown[]) => {
   return Math.min(280, Math.max(108, maxCharacters * 7.2 + 24));
 };
 
-export default function AttributeTable(props: AttributeTableProps) {
-  const order = useMemo(
-    () => props.columns.length
-      ? props.columns.map((column) => column.name).filter(Boolean)
-      : Object.keys(props.collection.features[0]?.properties ?? {}),
-    [props.columns, props.collection],
-  );
-
-  // Reset the grid and its reducer together when a different schema is loaded.
-  return <AttributeGrid key={JSON.stringify(order)} {...props} columnOrder={order} />;
-}
-
-function AttributeGrid({
-  columnOrder,
+export default function AttributeTable({
+  table,
   collection,
   selectedId,
   onSelect,
   onExport,
   exportOpen = false,
-}: AttributeTableProps & { columnOrder: string[] }) {
+}: AttributeTableProps) {
+  const { columnOrder, layout, dispatch, visible, pins, sortColumns, onSortColumnsChange } = table;
   const { t } = useTranslation();
   const { gridRef, sectionRef } = useContainedGridInteraction();
 
@@ -100,9 +82,6 @@ function AttributeGrid({
       })),
     [collection],
   );
-  const [layout, dispatch] = useReducer(updateLayout, columnOrder, initialLayout);
-  const { visible, pins } = useMemo(() => resolveLayout(layout), [layout]);
-  const [gridSortColumns, setGridSortColumns] = useState<readonly GridSortColumn[]>([]);
   const estimatedColumnWidths = useMemo(() => {
     const size = Math.min(sourceRows.length, WIDTH_SAMPLE_LIMIT);
     const sample = Array.from({ length: size }, (_, index) =>
@@ -114,14 +93,14 @@ function AttributeGrid({
     ]));
   }, [columnOrder, sourceRows]);
   const sortedRows = useMemo(() => {
-    const sorting = gridSortColumns.at(-1);
+    const sorting = sortColumns.at(-1);
     if (!sorting) return sourceRows;
     const direction = sorting.direction === "DESC" ? -1 : 1;
     return [...sourceRows].sort((left, right) => direction * compareAttributeValues(
       left.properties[sorting.columnKey],
       right.properties[sorting.columnKey],
     ));
-  }, [gridSortColumns, sourceRows]);
+  }, [sortColumns, sourceRows]);
   const gridRows = useMemo<GridAttributeRow[]>(
     () => sortedRows.map((row, index) => ({ ...row, __rowNumber: index + 1 })),
     [sortedRows],
@@ -157,12 +136,9 @@ function AttributeGrid({
     [estimatedColumnWidths, visible, pins, t],
   );
 
-  const handleGridSortChange = useCallback((next: GridSortColumn[]) => {
-    setGridSortColumns(next.slice(-1));
-  }, []);
   const handleGridColumnReorder = useCallback((from: string, to: string) => {
     dispatch({ type: "move", from, to });
-  }, []);
+  }, [dispatch]);
   const handleGridCellClick = useCallback(
     ({ row }: { row: GridAttributeRow }) => onSelect(row.id),
     [onSelect],
@@ -205,8 +181,8 @@ function AttributeGrid({
         columns={gridColumns}
         rows={gridRows}
         rowKeyGetter={getGridRowKey}
-        sortColumns={gridSortColumns}
-        onSortColumnsChange={handleGridSortChange}
+        sortColumns={sortColumns}
+        onSortColumnsChange={onSortColumnsChange}
         onColumnsReorder={handleGridColumnReorder}
         onCellMouseDown={(_args, event) => event.preventGridDefault()}
         onCellClick={handleGridCellClick}
