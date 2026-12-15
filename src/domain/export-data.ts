@@ -1,5 +1,6 @@
 import type { CsvRow } from "./export-protocol";
-import type { FeatureCollectionGeometry } from "./types";
+import { computeBounds } from "./feature-collection";
+import type { FeatureCollectionGeometry, FeatureGeometry } from "./types";
 import proj4 from "proj4";
 import type { Geometry, Position } from "geojson";
 
@@ -16,7 +17,28 @@ function createProjector(target: string): Project {
   };
 }
 
+// Only refresh existing boxes on the projected copies. Projection leaves Z unchanged.
+function refreshBounds(output: Geometry | FeatureGeometry | FeatureCollectionGeometry) {
+  if (!output.bbox) return;
+  const source = output.type === "Feature" ? output.geometry : output;
+  const bounds = source && computeBounds(source);
+  if (!bounds) {
+    delete output.bbox;
+    return;
+  }
+  const [[minX, minY], [maxX, maxY]] = bounds;
+  output.bbox = output.bbox.length === 6
+    ? [minX, minY, output.bbox[2], maxX, maxY, output.bbox[5]]
+    : [minX, minY, maxX, maxY];
+}
+
 function transformGeometry(geometry: Geometry, project: Project): Geometry {
+  const output = transformCoordinates(geometry, project);
+  refreshBounds(output);
+  return output;
+}
+
+function transformCoordinates(geometry: Geometry, project: Project): Geometry {
   const line = (positions: Position[]) => positions.map(project);
   const polygon = (rings: Position[][]) => rings.map(line);
   switch (geometry.type) {
@@ -41,20 +63,22 @@ export const prepareExportCollection = (
   targetProjection: string | null,
 ): FeatureCollectionGeometry => {
   const project = targetProjection ? createProjector(targetProjection) : null;
-  return {
-    type: "FeatureCollection",
-    features: collection.features.map((feature) => ({
-      ...feature,
-      geometry: project && feature.geometry
-        ? transformGeometry(feature.geometry, project)
-        : feature.geometry,
-      properties: Object.fromEntries(
-        fields
-          .filter((name) => feature.properties && Object.hasOwn(feature.properties, name))
-          .map((name) => [name, feature.properties?.[name]]),
-      ),
-    })),
-  };
+  const features = collection.features.map((feature) => {
+    const properties = Object.fromEntries(
+      fields
+        .filter((name) => feature.properties && Object.hasOwn(feature.properties, name))
+        .map((name) => [name, feature.properties?.[name]]),
+    );
+    const output = { ...feature, properties };
+    if (project) {
+      if (feature.geometry) output.geometry = transformGeometry(feature.geometry, project);
+      refreshBounds(output);
+    }
+    return output;
+  });
+  const output = { ...collection, features };
+  if (project) refreshBounds(output);
+  return output;
 };
 
 const csvValue = (value: unknown): string => {
