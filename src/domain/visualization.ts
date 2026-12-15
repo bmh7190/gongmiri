@@ -3,6 +3,7 @@ import type {
   CategoryStop,
   ColumnStat,
   FeatureCollectionGeometry,
+  NumericStop,
   NumericSummary,
   SizeStop,
   VisualizationNumericScale,
@@ -23,7 +24,7 @@ export const CATEGORY_PALETTE = [
   "#db2777",
 ];
 
-export const CATEGORY_OTHER_COLOR = "#94a3b8";
+export const NEUTRAL_COLOR = "#94a3b8";
 
 export const CONTINUOUS_PALETTE = [
   "#eff6ff",
@@ -36,7 +37,7 @@ export const CONTINUOUS_PALETTE = [
 export const DEFAULT_POINT_SIZE_RANGE: [number, number] = [4, 18];
 
 type NumericStopsResult = {
-  stops: { value: number; color: string }[];
+  stops: NumericStop[];
   domain: [number, number] | null;
 };
 
@@ -77,7 +78,7 @@ export const buildCategoryStops = (
       value: "기타",
       count: total - used,
       ratio: (total - used) / total,
-      color: CATEGORY_OTHER_COLOR,
+      color: NEUTRAL_COLOR,
       isOther: true,
     });
   }
@@ -96,7 +97,8 @@ export function buildNumericStops(
     const range = typeof column === "string" ? numericRange(collection, column) : column.numericSummary;
     if (!range) return { stops: [], domain: null };
     const domain: [number, number] = [range.min, range.max];
-    return { stops: buildEqualStops(domain, palette), domain };
+    const stops = buildStops(domain, palette, t => interpolate(range.min, range.max, t));
+    return { stops, domain };
   }
 
   const field = typeof column === "string" ? column : column.name;
@@ -104,10 +106,13 @@ export function buildNumericStops(
   forEachNumericValue(collection, field, value => values.push(value));
   values.sort((a, b) => a - b);
   if (!values.length) return { stops: [], domain: null };
-  return {
-    stops: buildQuantileStops(values, palette),
-    domain: [values[0], values[values.length - 1]],
-  };
+  const domain: [number, number] = [values[0], values[values.length - 1]];
+  const stops = buildStops(domain, palette, t => {
+    const position = (values.length - 1) * t;
+    const lower = Math.floor(position);
+    return interpolate(values[lower], values[lower + 1], position - lower);
+  });
+  return { stops, domain };
 }
 
 export function buildPointSizeStops(
@@ -159,9 +164,7 @@ function forEachNumericValue(
 ) {
   for (const feature of collection.features) {
     const value = feature.properties?.[field];
-    if (value === null || value === undefined) continue;
-    const numeric = Number(value);
-    if (Number.isFinite(numeric)) visit(numeric);
+    if (typeof value === "number" && Number.isFinite(value)) visit(value);
   }
 }
 
@@ -175,50 +178,31 @@ function numericRange(collection: FeatureCollectionGeometry, field: string) {
   return min === Infinity ? null : { min, max };
 }
 
-const buildEqualStops = (
-  domain: [number, number],
+function interpolate(min: number, max: number, fraction: number) {
+  const span = max - min;
+  return Number.isFinite(span)
+    ? min + span * fraction
+    : min * (1 - fraction) + max * fraction;
+}
+
+// MapLibre requires strictly increasing inputs. Ties can also occur when
+// adjacent large numbers have no representable intermediate value.
+function buildStops(
+  [min, max]: [number, number],
   palette: string[],
-): { value: number; color: string }[] => {
-  const [min, max] = domain;
-  if (min === max) {
-    return [{ value: min, color: palette[palette.length - 1]! }];
+  interiorValue: (fraction: number) => number,
+): NumericStop[] {
+  if (!palette.length) return [];
+  const last = palette.length - 1;
+  if (min === max || last === 0) return [{ value: min, color: palette[last] }];
+
+  const stops = [{ value: min, color: palette[0] }];
+  for (let i = 1; i < last; i++) {
+    const value = interiorValue(i / last);
+    if (value > stops[stops.length - 1].value && value < max) {
+      stops.push({ value, color: palette[i] });
+    }
   }
-  const steps = palette.length - 1 || 1;
-  const interval = (max - min) / steps;
-  return palette.map((color, index) => ({
-    color,
-    value: min + interval * index,
-  }));
-};
-
-const buildQuantileStops = (
-  values: number[],
-  palette: string[],
-): { value: number; color: string }[] => {
-  if (values.length === 0) return [];
-  if (values.length === 1) {
-    return [{ value: values[0]!, color: palette[palette.length - 1]! }];
-  }
-  const divisor = palette.length - 1 || 1;
-  const stops = palette.map((color, index) => ({
-    color,
-    value: quantile(values, index / divisor),
-  }));
-  // MapLibre interpolation requires strictly increasing inputs.
-  return stops.filter((stop, i) => i === 0 || stop.value > stops[i - 1]!.value);
-};
-
-const quantile = (values: number[], percentile: number): number => {
-  if (values.length === 0) return 0;
-  if (values.length === 1) return values[0]!;
-  const clamped = clamp(percentile, 0, 1);
-  const position = (values.length - 1) * clamped;
-  const base = Math.floor(position);
-  const rest = position - base;
-  const lower = values[base]!;
-  const upper = values[Math.min(base + 1, values.length - 1)]!;
-  return lower + (upper - lower) * rest;
-};
-
-const clamp = (value: number, min: number, max: number): number =>
-  Math.min(Math.max(value, min), max);
+  stops.push({ value: max, color: palette[last] });
+  return stops;
+}
