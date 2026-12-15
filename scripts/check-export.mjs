@@ -47,5 +47,18 @@ export async function checkExport(cdp, waitFor) {
   assert.deepEqual(features.map((feature) => feature.properties.id), ["A", "B", "C"]);
   const [lon, lat] = features[0].geometry.coordinates;
   assert.ok(Math.abs(lon - 126.800001) < 1e-10 && Math.abs(lat - 37.3) < 1e-10);
-  console.log("Full CSV and Quick GeoJSON export regression checks passed.");
+  await click(".react-table__column-manager summary");
+  await click(".react-table__column-option input:checked");
+  await click(".react-table__column-option input:checked");
+  await click(".react-table__column-manager summary");
+  await click(".react-table__export-button");
+  await visible(".react-export-dialog[open]");
+  const checked = () => cdp.evaluate("document.querySelectorAll('.react-export-dialog__field-list input:checked').length");
+  const saveDisabled = () => cdp.evaluate("document.querySelector('.react-export-dialog__footer .is-primary').disabled");
+  assert.equal(await checked(), 0);
+  assert.equal(await saveDisabled(), true);
+  await click(".react-export-dialog__field-list input");
+  assert.equal(await checked(), 1);
+  assert.equal(await saveDisabled(), false);
+  console.log("Full CSV, Quick GeoJSON and hidden column checks passed.");
 }

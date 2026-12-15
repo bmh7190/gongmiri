@@ -116,7 +116,7 @@ Chrome for Testing의 실행 파일 경로를 환경 변수 `CHROME_BIN`에 지�
 </table>
 
 ### 4) GeoJSON · CSV 내보내기
-- 전체 결과에서 필요한 컬럼 선택
+- 내보내기는 현재 표에 보이는 컬럼을 순서대로 선택합니다. 모든 컬럼을 숨긴 경우 저장할 컬럼을 하나 이상 직접 선택하세요.
 - UTF-8 BOM CSV와 GeoJSON 저장
 - 원본 좌표계가 여러 개면 GeoJSON은 공통 WGS84로 저장합니다. 단일 좌표계는 원본 좌표로도 저장할 수 있습니다.
 - 원본 속성 `id`와 `OBJECTID`는 그대로 유지합니다. GeoJSON 피처 ID와 CSV의 `feature_id`는 ZIP 내부의 원본 레코드 순서로 부여합니다. 원본에 `feature_id`가 있으면 CSV 내부 키는 `gongmiri_feature_id`로 표시합니다.

@@ -22,19 +22,19 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
   const { t } = useTranslation();
   const [activeResultPanel, setActiveResultPanel] = useState<ResultPanel>("map");
   const [selected, setSelected] = useState<FeatureId | null>(null);
-  const [visibleTableFields, setVisibleTableFields] = useState<string[]>([]);
-  const [isExportOpen, setIsExportOpen] = useState(false);
+  // null closes the dialog. An empty array means every column was hidden.
+  const [exportFields, setExportFields] = useState<string[] | null>(null);
   const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
   const { visualization, hasPoints, update } = useVisualization(dataset);
   const lookup = useMemo(() => dataset && createFeatureLookup(dataset.collection), [dataset]);
 
-  const handleOpenExport = useCallback((trigger: HTMLButtonElement) => {
+  const handleOpenExport = useCallback((trigger: HTMLButtonElement, fields: string[]) => {
     exportTriggerRef.current = trigger;
-    setIsExportOpen(true);
+    setExportFields(fields);
   }, []);
 
   const handleCloseExport = useCallback(() => {
-    setIsExportOpen(false);
+    setExportFields(null);
     window.requestAnimationFrame(() => exportTriggerRef.current?.focus());
   }, []);
 
@@ -104,13 +104,12 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
             columns={result.columns}
             selectedId={selectedId}
             onSelect={setSelected}
-            onVisibleColumnOrderChange={setVisibleTableFields}
             onExport={handleOpenExport}
-            exportOpen={isExportOpen}
+            exportOpen={exportFields !== null}
           />
         </section>
       </div>
-      {isExportOpen && (
+      {exportFields !== null && (
         <ExportDialog
           collection={collection}
           fileName={result.fileName}
@@ -118,7 +117,7 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
           sourceProjection={sourceProjection}
           sourceProjectionLabel={projectionLabel()}
           allFields={result.columns.map((column) => column.name)}
-          defaultFields={visibleTableFields}
+          defaultFields={exportFields}
           onClose={handleCloseExport}
         />
       )}

@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useEffect,
   useMemo,
   useReducer,
   useState,
@@ -43,8 +42,7 @@ type AttributeTableProps = {
   columns: ColumnStat[];
   selectedId: FeatureId | null;
   onSelect: (id: FeatureId) => void;
-  onVisibleColumnOrderChange?: (columnIds: string[]) => void;
-  onExport?: (trigger: HTMLButtonElement) => void;
+  onExport?: (trigger: HTMLButtonElement, visibleFields: string[]) => void;
   exportOpen?: boolean;
 };
 
@@ -88,7 +86,6 @@ function AttributeGrid({
   collection,
   selectedId,
   onSelect,
-  onVisibleColumnOrderChange,
   onExport,
   exportOpen = false,
 }: AttributeTableProps & { columnOrder: string[] }) {
@@ -159,9 +156,6 @@ function AttributeGrid({
     }),
     [estimatedColumnWidths, visible, pins, t],
   );
-  useEffect(() => {
-    onVisibleColumnOrderChange?.(visible);
-  }, [onVisibleColumnOrderChange, visible]);
 
   const handleGridSortChange = useCallback((next: GridSortColumn[]) => {
     setGridSortColumns(next.slice(-1));
@@ -193,7 +187,7 @@ function AttributeGrid({
               aria-controls="export-dialog"
               aria-expanded={exportOpen}
               title={t("export.open")}
-              onClick={(event) => onExport(event.currentTarget)}
+              onClick={(event) => onExport(event.currentTarget, visible)}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 3v10m0 0 4-4m-4 4-4-4M5 15v4h14v-4" />
