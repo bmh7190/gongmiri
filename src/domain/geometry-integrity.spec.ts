@@ -98,6 +98,39 @@ describe("좌표 및 속성 정합성", () => {
     }
   });
 
+  it("DBF에서 같은 이름으로 잘린 두 열을 표와 CSV, GeoJSON에 보존한다", async () => {
+    const data = points(1);
+    data.features[0].properties = { PARCEL_KEY_A: 101, PARCEL_KEY_B: 202 };
+    const { collection, result } = await read(await createShapefileLayer(data));
+    const fields = result.columns.map(column => column.name);
+    expect(fields).toEqual(["PARCEL_KEY", "PARCEL_KEY_2"]);
+    expect(createCsv(collection.features, fields)).toBe("\uFEFFfeature_id,PARCEL_KEY,PARCEL_KEY_2\r\n1,101,202");
+    const json = createGeoJson(prepareExportCollection(collection, fields, null));
+    expect(JSON.parse(json).features[0].properties).toEqual({ PARCEL_KEY: 101, PARCEL_KEY_2: 202 });
+  });
+
+  it("Quick과 Full 모두 원본 열 이름을 우선하고 중복 열에 사용하지 않은 번호를 붙인다", async () => {
+    const data = points(25_001);
+    data.features.forEach((feature, i) => {
+      feature.properties = { ID: 101, ALT: 202, ID_2: 303, EXTRA: i };
+    });
+    const layer = await createShapefileLayer(data);
+    // Give ALT and EXTRA the first field's name without changing their values.
+    const bytes = new Uint8Array(layer.dbf);
+    bytes.copyWithin(64, 32, 43);
+    bytes.copyWithin(128, 32, 43);
+    for (const mode of ["full", "quick"] as const) {
+      const { collection, result } = await read(layer, mode);
+      const fields = result.columns.map(column => column.name);
+      expect(fields).toEqual(["ID", "ID_3", "ID_2", "ID_4"]);
+      const row = collection.features[12345];
+      expect(row.properties).toEqual({ ID: 101, ID_3: 202, ID_2: 303, ID_4: Number(row.id) - 1 });
+      expect(createCsv([row], fields).split("\r\n")[1]).toBe(`${row.id},101,202,303,${Number(row.id) - 1}`);
+      const json = createGeoJson(prepareExportCollection({ ...collection, features: [row] }, fields, null));
+      expect(JSON.parse(json).features[0].properties).toEqual(row.properties);
+    }
+  });
+
   it("Quick 표본 밖의 긴 정수도 같은 열의 원본 자릿수 보존에 반영한다", async () => {
     const count = 25_001;
     const layer = await createShapefileLayer(points(count));

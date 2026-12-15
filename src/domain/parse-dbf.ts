@@ -50,6 +50,43 @@ function decodeValue(type: string, text: string) {
   }
 }
 
+function readFields(
+  bytes: Uint8Array,
+  headerBytes: number,
+  recordBytes: number,
+  read: (start: number, length: number) => string,
+) {
+  const fields = [];
+  let offset = 1; // Each record starts with the deletion flag.
+  for (let field = 32; field < headerBytes; field += 32) {
+    if (bytes[field] === 0x0d) return fields;
+    if (field + 32 >= headerBytes) throw new Error("invalidDbfField");
+    const name = read(field, 11);
+    const type = String.fromCharCode(bytes[field + 11]);
+    const width = bytes[field + 16];
+    if (!width || offset + width > recordBytes) throw new Error("invalidDbfField");
+    fields.push({ name, type, width, offset });
+    offset += width;
+  }
+  throw new Error("invalidDbfHeader");
+}
+
+// Reserve every original name first, even if it occurs after the duplicate.
+function uniqueFieldNames(names: string[]) {
+  const reserved = new Set(names);
+  const nextSuffix = new Map<string, number>();
+  return names.map(name => {
+    let suffix = nextSuffix.get(name);
+    if (suffix === undefined) {
+      nextSuffix.set(name, 2);
+      return name;
+    }
+    while (reserved.has(`${name}_${suffix}`)) suffix++;
+    nextSuffix.set(name, suffix + 1);
+    return `${name}_${suffix}`;
+  });
+}
+
 export function parseDbfProperties(
   buffer: ArrayBuffer,
   cpg: string | undefined,
@@ -66,18 +103,13 @@ export function parseDbfProperties(
   const read = (start: number, length: number) =>
     decoder.decode(bytes.subarray(start, start + length)).replaceAll("\0", "").trim();
 
+  const fields = readFields(bytes, headerBytes, recordBytes, read);
+  const names = uniqueFieldNames(fields.map(field => field.name));
   // Keep physical row positions aligned with SHP records, including null shapes.
   const length = selectedIndices?.length ?? records;
   const rows: Record<string, unknown>[] = Array.from({ length }, () => Object.create(null));
-  let offset = 1; // Each record starts with the deletion flag.
-  for (let field = 32; field < headerBytes; field += 32) {
-    if (bytes[field] === 0x0d) return rows;
-    if (field + 32 >= headerBytes) throw new Error("invalidDbfField");
-    const name = read(field, 11);
-    const type = String.fromCharCode(bytes[field + 11]);
-    const width = bytes[field + 16];
-    if (!width || offset + width > recordBytes) throw new Error("invalidDbfField");
-
+  for (const [index, { type, width, offset }] of fields.entries()) {
+    const name = names[index];
     const raw = (row: number) => read(headerBytes + row * recordBytes + offset, width);
     const numeric = type === "N" || type === "F" || type === "O";
     const preserveText = numeric && width >= 16 && hasUnsafeInteger(records, raw);
@@ -85,7 +117,6 @@ export function parseDbfProperties(
       const text = raw(selectedIndices?.[i] ?? i);
       rows[i][name] = preserveText ? text || null : decodeValue(type, text);
     }
-    offset += width;
   }
-  throw new Error("invalidDbfHeader");
+  return rows;
 }
