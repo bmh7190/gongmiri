@@ -1,6 +1,8 @@
+import { QUICK_PREVIEW_LIMIT } from "./quick-preview";
 import type {
   CategoryStop,
   FeatureCollectionGeometry,
+  NumericSummary,
   SizeStop,
   VisualizationNumericScale,
 } from "./types";
@@ -101,61 +103,47 @@ export const buildNumericStops = (
   return { stops, domain };
 };
 
-export const buildPointSizeStops = (
-  collection: FeatureCollectionGeometry,
-  field: string,
+export function buildPointSizeStops(
+  summary: NumericSummary | null | undefined,
   range: [number, number],
-): SizeStop[] | null => {
-  const values = collectNumericValues(collection, field);
-  if (!values.length) return null;
-  const domain: [number, number] = [values[0]!, values[values.length - 1]!];
-  if (domain[0] === domain[1]) return null;
+): SizeStop[] | null {
+  if (!summary || summary.min === summary.max) return null;
   return [
-    { value: domain[0], radius: range[0] },
-    { value: domain[1], radius: range[1] },
+    { value: summary.min, radius: range[0] },
+    { value: summary.max, radius: range[1] },
   ];
-};
+}
 
-export const normalizeSizeRange = (range: [number, number]): [number, number] => {
-  const min = clamp(range[0], 2, 40);
-  const max = clamp(range[1], 2, 60);
-  if (min >= max) {
-    return [min, min + 2];
-  }
-  return [min, max];
-};
-
-export const extractPointCollection = (
+// Count individual points before sampling so large MultiPoints cannot bypass the cap.
+export function extractPointCollection(
   collection: FeatureCollectionGeometry,
-): PointCollection => {
-  const points: GeoJSON.Feature<GeoJSON.Point>[] = [];
-  for (const feature of collection.features ?? []) {
-    const geometry = feature.geometry;
-    if (!geometry) continue;
-    if (geometry.type === "Point") {
-      points.push({ ...feature, geometry });
-      continue;
-    }
-    if (geometry.type === "MultiPoint") {
-      const coords = geometry.coordinates ?? [];
-      coords.forEach((coordinate) => {
-        points.push({
-          type: "Feature",
-          geometry: {
-            type: "Point",
-            coordinates: coordinate,
-          },
-          properties: feature.properties ?? {},
-          id: feature.id ?? undefined,
-        });
-      });
-    }
+  limit = QUICK_PREVIEW_LIMIT,
+): PointCollection {
+  const points: PointCollection = { type: "FeatureCollection", features: [] };
+  let total = 0;
+  for (const { geometry } of collection.features) {
+    if (geometry?.type === "Point") total++;
+    if (geometry?.type === "MultiPoint") total += geometry.coordinates.length;
   }
-  return {
-    type: "FeatureCollection",
-    features: points,
-  };
-};
+  const count = Math.min(total, limit);
+  if (count <= 0) return points;
+  const stride = total / count;
+  let offset = 0;
+  let next = 0;
+  for (const { geometry, properties, id } of collection.features) {
+    if (geometry?.type !== "Point" && geometry?.type !== "MultiPoint") continue;
+    const end = offset + (geometry.type === "Point" ? 1 : geometry.coordinates.length);
+    while (next < end && points.features.length < count) {
+      const coordinates = geometry.type === "Point"
+        ? geometry.coordinates : geometry.coordinates[next - offset];
+      points.features.push({ type: "Feature", geometry: { type: "Point", coordinates }, properties, id });
+      next = Math.floor(points.features.length * stride);
+    }
+    offset = end;
+    if (points.features.length === count) break;
+  }
+  return points;
+}
 
 const collectNumericValues = (
   collection: FeatureCollectionGeometry,

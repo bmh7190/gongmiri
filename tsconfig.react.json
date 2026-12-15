@@ -21,6 +21,7 @@
     "noUncheckedSideEffectImports": true
   },
   "include": [
+    "src/background.ts",
     "src/react/**/*.ts",
     "src/react/**/*.tsx",
     "src/features/**/*.ts",

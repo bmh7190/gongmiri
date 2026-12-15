@@ -1,10 +1,13 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { formatFileSize } from "../../domain/format";
 import type { ZipInspection } from "../../domain/types";
 import "./dataset-summary.css";
 
 type DatasetSummaryProps = {
   inspection: ZipInspection;
+  fileName: string;
+  fileBytes: number;
   featureCount: number;
   displayedCount: number;
   geometryTypes: string[];
@@ -19,6 +22,8 @@ type ComponentStatus = {
 
 export default function DatasetSummary({
   inspection,
+  fileName,
+  fileBytes,
   featureCount,
   displayedCount,
   geometryTypes,
@@ -48,7 +53,10 @@ export default function DatasetSummary({
 
   return (
     <section className="dataset-summary" aria-labelledby="dataset-summary-title">
-      <h2 id="dataset-summary-title">{t("summary.compositionTitle")}</h2>
+      <div>
+        <h2 id="dataset-summary-title">{t("summary.compositionTitle")}</h2>
+        <small className="dataset-summary__file">{fileName} · {formatFileSize(fileBytes, i18n.language)}</small>
+      </div>
       <div className="dataset-summary__overview">
         <article>
           <span>{t("summary.features")}</span>

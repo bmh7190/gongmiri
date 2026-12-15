@@ -143,6 +143,20 @@ describe("여러 레이어와 속성 보존", () => {
     expect((await inspectZipEntries(buffer)).hasValidLayer).toBe(false);
   });
 
+  it("모든 레이어에 PRJ가 있어도 서로 다르면 단일 원본 좌표계로 저장하지 않는다", async () => {
+    const other = { ...second, prj: new TextEncoder().encode(getSridOption(5186)!.proj4) };
+    const inspection = await inspectZipEntries(await archive({ one: first, two: other }));
+    expect(inspection.hasPrj).toBe(true);
+    expect(exportProjection(inspection, null)).toBeNull();
+    expect(exportProjection(inspection, 5186)).toBe(getSridOption(5186)!.proj4);
+  });
+
+  it("DBF 행 수가 SHX 레코드 수와 다르면 병합을 거부한다", async () => {
+    const dbf = first.dbf.slice();
+    new DataView(dbf.buffer).setUint32(4, 2, true);
+    await expect(parse({ broken: { ...first, dbf } })).rejects.toThrow("parseFailed");
+  });
+
   it("불완전한 레이어와 무관한 PRJ는 건너뛴다", async () => {
     const layers = { complete: first, orphan: { shp: second.shp, prj: new TextEncoder().encode("bad") } };
     expect((await inspectZipEntries(await archive(layers))).detectedSridCode).toBe(4326);

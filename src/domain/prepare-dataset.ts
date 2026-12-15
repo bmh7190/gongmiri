@@ -30,7 +30,6 @@ type PrepareDatasetOptions = {
   totalFeatures?: number;
   coordinateCount?: number;
   preSampled?: boolean;
-  effectiveMode?: ParseMode;
 };
 
 const countNestedCoordinates = (coordinates: unknown): number => {
@@ -82,8 +81,7 @@ export const prepareParsedDataset = (
     features: totalFeatures,
     coordinates: coordinateCount,
   });
-  const mode: ParseMode = options.effectiveMode
-    ?? (requestedMode === "quick" || autoQuick ? "quick" : "full");
+  const mode: ParseMode = autoQuick ? "quick" : requestedMode;
   const displayed = mode === "quick" && !options.preSampled
     ? createQuickPreview(normalized)
     : normalized;

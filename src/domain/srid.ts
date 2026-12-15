@@ -47,9 +47,10 @@ function rootEpsg(wkt: string): number | undefined {
 
 const normalizeName = (name: string) => name.toLowerCase()
   .replace(/[\s_/-]+/g, " ").trim()
-  .replace(/^korea 2000 /, "kgd2002 ")
+  .replace(/^(?:korea 2000|kgd 2002) /, "kgd2002 ")
   .replace(/^(korean 1985 (?:modified )?)korea /, "$1")
-  .replace(/^kgd2002 (?:korea )?unified (?:belt|cs)$/, "kgd2002 unified cs");
+  .replace(/^kgd2002 (?:korea )?unified (?:belt|cs)$/, "kgd2002 unified cs")
+  .replace(/^kgd2002 korea /, "kgd2002 ");
 
 export function detectSridFromPrj(prjText: string): SridCode | undefined {
   const code = rootEpsg(prjText);

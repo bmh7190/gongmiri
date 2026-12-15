@@ -1,5 +1,5 @@
 import type { Geometry, Position } from "geojson";
-import type { FeatureCollectionGeometry } from "./types";
+import type { FeatureCollectionGeometry, FeatureGeometry, FeatureId } from "./types";
 
 // Row IDs are separate from DBF attributes, which can be missing or repeated across layers.
 export function ensureFeatureIds(collection: FeatureCollectionGeometry) {
@@ -7,6 +7,16 @@ export function ensureFeatureIds(collection: FeatureCollectionGeometry) {
     feature.id ??= index + 1;
   });
   return collection;
+}
+
+// Full datasets have contiguous one-based IDs. Only sparse previews need a separate index.
+export function createFeatureLookup({ features }: FeatureCollectionGeometry) {
+  if (features.every((feature, row) => feature.id === row + 1)) {
+    return (id: FeatureId) => features[Number(id) - 1];
+  }
+  const index = new Map<FeatureId, FeatureGeometry>();
+  for (const feature of features) index.set(String(feature.id), feature);
+  return (id: FeatureId) => index.get(id);
 }
 
 const visitGeometry = (

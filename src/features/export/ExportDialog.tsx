@@ -11,7 +11,7 @@ import type {
   FeatureCollectionGeometry,
   ParseMode,
 } from "../../domain/types";
-import type { ExportFormat } from "../../domain/export-protocol";
+import { csvPayload, type ExportFormat } from "../../domain/export-protocol";
 import { useExportWorker } from "./use-export-worker";
 import "./export-dialog.css";
 
@@ -22,6 +22,7 @@ type ExportDialogProps = {
   sourceProjection: string | null;
   sourceProjectionLabel: string;
   defaultFields: string[];
+  allFields: string[];
   onClose: () => void;
   initialFormat?: ExportFormat;
 };
@@ -42,6 +43,7 @@ export default function ExportDialog({
   sourceProjection,
   sourceProjectionLabel,
   defaultFields,
+  allFields,
   onClose,
   initialFormat = "csv",
 }: ExportDialogProps) {
@@ -52,9 +54,6 @@ export default function ExportDialog({
   const [coordinateTarget, setCoordinateTarget] = useState<"wgs84" | "source">("wgs84");
   const [fieldQuery, setFieldQuery] = useState("");
   const [exportError, setExportError] = useState(false);
-  const allFields = useMemo(() => Array.from(new Set(
-    collection.features.flatMap((feature) => Object.keys(feature.properties ?? {})),
-  )), [collection]);
   const orderedFields = useMemo(() => {
     const available = new Set(allFields);
     const preferred = defaultFields.filter((field) => available.has(field));
@@ -111,14 +110,12 @@ export default function ExportDialog({
   const saveExport = async () => {
     setExportError(false);
     try {
-      const buffer = await exportData({
-        collection,
-        fields: selectedFields,
-        targetProjection: format === "geojson" && coordinateTarget === "source"
-          ? sourceProjection
-          : null,
-        format,
-      });
+      const buffer = await exportData(format === "csv"
+        ? csvPayload(collection, selectedFields)
+        : {
+            format, collection, fields: selectedFields,
+            targetProjection: coordinateTarget === "source" ? sourceProjection : null,
+          });
       downloadBytes(
         buffer,
         outputFileName,

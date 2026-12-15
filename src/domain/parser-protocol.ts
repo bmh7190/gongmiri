@@ -16,6 +16,10 @@ export type ParseRequest = {
   allowAutoQuick: boolean;
 };
 
+export type ParseInput = Omit<ParseRequest, "id">;
+export type ParseSettings = Pick<ParseInput, "encoding" | "srid" | "mode">;
+export type ParseProgress = Omit<ParseProgressMessage, "id" | "status">;
+
 export type ParseSuccess = {
   id: number;
   status: "success";
@@ -31,7 +35,6 @@ export type ParseProgressCode =
   | "reprojecting"
   | "parsingAttributes"
   | "layerComplete"
-  | "normalizing"
   | "summarizing"
   | "rendering";
 

@@ -10,10 +10,12 @@ import type {
 const encoder = new TextEncoder();
 
 self.addEventListener("message", (event: MessageEvent<ExportRequest>) => {
-  const { id, collection, fields, targetProjection, format } = event.data;
+  const { id, fields } = event.data;
   try {
-    const prepared = prepareExportCollection(collection, fields, targetProjection);
-    const content = format === "geojson" ? createGeoJson(prepared) : createCsv(prepared);
+    const data = event.data;
+    const content = data.format === "csv"
+      ? createCsv(data.rows, fields)
+      : createGeoJson(prepareExportCollection(data.collection, fields, data.targetProjection));
     const buffer = encoder.encode(content).buffer;
     const response: ExportSuccess = { id, status: "success", buffer };
     postMessage(response, { transfer: [buffer] });

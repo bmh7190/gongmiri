@@ -2,34 +2,19 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
+  useReducer,
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
   DataGrid,
   type Column as GridColumn,
-  type DataGridHandle,
   type SortColumn as GridSortColumn,
 } from "react-data-grid";
 import "react-data-grid/lib/styles.css";
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import ColumnManager from "./ColumnManager";
+import { initialLayout, resolveLayout, updateLayout } from "./column-layout";
+import { useContainedGridInteraction } from "./use-contained-grid-interaction";
 import type {
   ColumnStat,
   FeatureCollectionGeometry,
@@ -44,14 +29,6 @@ import "./attribute-table.css";
 const WIDTH_SAMPLE_LIMIT = 400;
 
 type GridAttributeRow = AttributeRow & { __rowNumber: number };
-type GridColumnConfig = { id: string; pinned: false | "start" | "end" };
-type ManagedColumnState = {
-  datasetKey: string;
-  order: string[];
-  hidden: string[];
-  pinnedStart: string[];
-  pinnedEnd: string[];
-};
 
 const GRID_DEFAULT_COLUMN_OPTIONS = {
   minWidth: 80,
@@ -60,187 +37,6 @@ const GRID_DEFAULT_COLUMN_OPTIONS = {
   draggable: true,
 } as const;
 const getGridRowKey = (row: GridAttributeRow) => row.id;
-const createManagedColumnState = (
-  datasetKey: string,
-  order: string[],
-): ManagedColumnState => ({
-  datasetKey,
-  order,
-  hidden: [],
-  pinnedStart: [],
-  pinnedEnd: [],
-});
-
-const getWheelPixels = (event: WheelEvent, grid: HTMLDivElement) => {
-  const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-    ? 34
-    : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-      ? grid.clientHeight
-      : 1;
-  let left = event.deltaX * unit;
-  let top = event.deltaY * unit;
-  if (event.shiftKey && left === 0) {
-    left = top;
-    top = 0;
-  }
-  return { left, top };
-};
-
-const useContainedGridInteraction = () => {
-  const gridRef = useRef<DataGridHandle>(null);
-  const sectionRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const grid = gridRef.current?.element;
-    const outer = grid?.closest<HTMLElement>(".react-app");
-    if (!grid || !outer) return;
-
-    let wheelRestoreFrame = 0;
-    const restoreOuterAfterWheel = (top: number, left: number) => {
-      const restore = () => {
-        outer.scrollTop = top;
-        outer.scrollLeft = left;
-      };
-      window.cancelAnimationFrame(wheelRestoreFrame);
-      restore();
-      wheelRestoreFrame = window.requestAnimationFrame(() => {
-        restore();
-        wheelRestoreFrame = window.requestAnimationFrame(restore);
-      });
-    };
-
-    const handleWheel = (event: WheelEvent) => {
-      if (event.ctrlKey) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      const outerTop = outer.scrollTop;
-      const outerLeft = outer.scrollLeft;
-      const { left, top } = getWheelPixels(event, grid);
-      grid.scrollLeft += left;
-      grid.scrollTop += top;
-      restoreOuterAfterWheel(outerTop, outerLeft);
-    };
-
-    grid.addEventListener("wheel", handleWheel, { capture: true, passive: false });
-    return () => {
-      window.cancelAnimationFrame(wheelRestoreFrame);
-      grid.removeEventListener("wheel", handleWheel, true);
-    };
-  }, []);
-
-  useEffect(() => {
-    const section = sectionRef.current;
-    const outer = section?.closest<HTMLElement>(".react-app");
-    if (!section || !outer) return;
-
-    let restoreFrame = 0;
-    const preserveOuterScroll = () => {
-      const top = outer.scrollTop;
-      const left = outer.scrollLeft;
-      const restore = () => {
-        outer.scrollTop = top;
-        outer.scrollLeft = left;
-      };
-      window.cancelAnimationFrame(restoreFrame);
-      queueMicrotask(restore);
-      restoreFrame = window.requestAnimationFrame(() => {
-        restore();
-        restoreFrame = window.requestAnimationFrame(restore);
-      });
-    };
-
-    section.addEventListener("pointerdown", preserveOuterScroll, true);
-    section.addEventListener("mousedown", preserveOuterScroll, true);
-    section.addEventListener("click", preserveOuterScroll, true);
-    section.addEventListener("change", preserveOuterScroll, true);
-    return () => {
-      window.cancelAnimationFrame(restoreFrame);
-      section.removeEventListener("pointerdown", preserveOuterScroll, true);
-      section.removeEventListener("mousedown", preserveOuterScroll, true);
-      section.removeEventListener("click", preserveOuterScroll, true);
-      section.removeEventListener("change", preserveOuterScroll, true);
-    };
-  }, []);
-
-  return { gridRef, sectionRef };
-};
-
-type SortableColumnOptionProps = {
-  columnId: string;
-  visible: boolean;
-  pinned: false | "start" | "end";
-  moveLabel: string;
-  pinStartLabel: string;
-  pinEndLabel: string;
-  onToggleVisibility: () => void;
-  onTogglePin: (side: "start" | "end") => void;
-};
-
-function SortableColumnOption({
-  columnId,
-  visible,
-  pinned,
-  moveLabel,
-  pinStartLabel,
-  pinEndLabel,
-  onToggleVisibility,
-  onTogglePin,
-}: SortableColumnOptionProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: columnId });
-
-  return (
-    <div
-      ref={setNodeRef}
-      className={`react-table__column-option${isDragging ? " is-dragging" : ""}`}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
-    >
-      <button
-        type="button"
-        className="react-table__drag-handle"
-        aria-label={moveLabel}
-        {...attributes}
-        {...listeners}
-      >
-        ⠿
-      </button>
-      <label>
-        <input
-          type="checkbox"
-          checked={visible}
-          onChange={onToggleVisibility}
-        />
-        <span title={columnId}>{columnId}</span>
-      </label>
-      <div className="react-table__pin-actions">
-        <button
-          type="button"
-          className={pinned === "start" ? "is-active" : ""}
-          aria-label={pinStartLabel}
-          aria-pressed={pinned === "start"}
-          onClick={() => onTogglePin("start")}
-        >
-          ←
-        </button>
-        <button
-          type="button"
-          className={pinned === "end" ? "is-active" : ""}
-          aria-label={pinEndLabel}
-          aria-pressed={pinned === "end"}
-          onClick={() => onTogglePin("end")}
-        >
-          →
-        </button>
-      </div>
-    </div>
-  );
-}
 
 type AttributeTableProps = {
   collection: FeatureCollectionGeometry;
@@ -275,15 +71,27 @@ const estimateWidth = (values: unknown[]) => {
   return Math.min(280, Math.max(108, maxCharacters * 7.2 + 24));
 };
 
-export default function AttributeTable({
+export default function AttributeTable(props: AttributeTableProps) {
+  const order = useMemo(
+    () => props.columns.length
+      ? props.columns.map((column) => column.name).filter(Boolean)
+      : Object.keys(props.collection.features[0]?.properties ?? {}),
+    [props.columns, props.collection],
+  );
+
+  // Reset the grid and its reducer together when a different schema is loaded.
+  return <AttributeGrid key={JSON.stringify(order)} {...props} columnOrder={order} />;
+}
+
+function AttributeGrid({
+  columnOrder,
   collection,
-  columns,
   selectedId,
   onSelect,
   onVisibleColumnOrderChange,
   onExport,
   exportOpen = false,
-}: AttributeTableProps) {
+}: AttributeTableProps & { columnOrder: string[] }) {
   const { t } = useTranslation();
   const { gridRef, sectionRef } = useContainedGridInteraction();
 
@@ -295,26 +103,14 @@ export default function AttributeTable({
       })),
     [collection],
   );
-  const columnOrder = useMemo(
-    () =>
-      columns.length
-        ? columns.map((column) => column.name).filter(Boolean)
-        : Object.keys(sourceRows[0]?.properties ?? {}),
-    [columns, sourceRows],
-  );
-  const datasetColumnKey = columnOrder.join("\u0000");
-  const [managedColumns, setManagedColumns] = useState<ManagedColumnState>(() => (
-    createManagedColumnState(datasetColumnKey, columnOrder)
-  ));
+  const [layout, dispatch] = useReducer(updateLayout, columnOrder, initialLayout);
+  const { visible, pins } = useMemo(() => resolveLayout(layout), [layout]);
   const [gridSortColumns, setGridSortColumns] = useState<readonly GridSortColumn[]>([]);
-  const resolvedManagedColumns = managedColumns.datasetKey === datasetColumnKey
-    ? managedColumns
-    : createManagedColumnState(datasetColumnKey, columnOrder);
   const estimatedColumnWidths = useMemo(() => {
-    const stride = Math.max(1, Math.floor(sourceRows.length / WIDTH_SAMPLE_LIMIT));
-    const sample = sourceRows
-      .filter((_, index) => index % stride === 0)
-      .slice(0, WIDTH_SAMPLE_LIMIT);
+    const size = Math.min(sourceRows.length, WIDTH_SAMPLE_LIMIT);
+    const sample = Array.from({ length: size }, (_, index) =>
+      sourceRows[Math.floor(index * sourceRows.length / size)],
+    );
     return new Map(columnOrder.map((column) => [
       column,
       estimateWidth([column, ...sample.map((row) => row.properties[column])]),
@@ -329,50 +125,12 @@ export default function AttributeTable({
       right.properties[sorting.columnKey],
     ));
   }, [gridSortColumns, sourceRows]);
-  const hiddenColumnSet = useMemo(
-    () => new Set(resolvedManagedColumns.hidden),
-    [resolvedManagedColumns.hidden],
-  );
-  const pinnedStartSet = useMemo(
-    () => new Set(resolvedManagedColumns.pinnedStart),
-    [resolvedManagedColumns.pinnedStart],
-  );
-  const pinnedEndSet = useMemo(
-    () => new Set(resolvedManagedColumns.pinnedEnd),
-    [resolvedManagedColumns.pinnedEnd],
-  );
-  const visibleDataColumnIds = useMemo(() => [
-    ...resolvedManagedColumns.pinnedStart.filter((id) => !hiddenColumnSet.has(id)),
-    ...resolvedManagedColumns.order.filter((id) => (
-      !hiddenColumnSet.has(id) && !pinnedStartSet.has(id) && !pinnedEndSet.has(id)
-    )),
-    ...resolvedManagedColumns.pinnedEnd.filter((id) => !hiddenColumnSet.has(id)),
-  ], [hiddenColumnSet, pinnedEndSet, pinnedStartSet, resolvedManagedColumns]);
-  const visibleDataColumnCount = visibleDataColumnIds.length;
-  const visibleDataColumnOrderKey = visibleDataColumnIds.join("\u0000");
-  const stableGridColumnConfigs = useMemo<GridColumnConfig[]>(() => [
-    { id: "__rowNumber", pinned: "start" },
-    ...visibleDataColumnIds.map((id) => ({
-      id,
-      pinned: pinnedStartSet.has(id) ? "start" as const
-        : pinnedEndSet.has(id) ? "end" as const
-          : false as const,
-    })),
-  ], [pinnedEndSet, pinnedStartSet, visibleDataColumnIds]);
-  const dragSensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-  const handleColumnDragEnd = ({ active, over }: DragEndEvent) => {
-    if (!over || active.id === over.id) return;
-    handleGridColumnReorder(String(active.id), String(over.id));
-  };
   const gridRows = useMemo<GridAttributeRow[]>(
     () => sortedRows.map((row, index) => ({ ...row, __rowNumber: index + 1 })),
     [sortedRows],
   );
   const gridColumns = useMemo<readonly GridColumn<GridAttributeRow>[]>(
-    () => stableGridColumnConfigs.map(({ id, pinned }) => {
+    () => ["__rowNumber", ...visible].map((id) => {
       if (id === "__rowNumber") {
         return {
           key: id,
@@ -392,69 +150,24 @@ export default function AttributeTable({
         name: id || t("table.unnamed"),
         width: estimatedColumnWidths.get(id) ?? 150,
         minWidth: 80,
-        frozen: pinned === "start" ? "start" : pinned === "end" ? "end" : false,
+        frozen: pins.get(id) ?? false,
         resizable: false,
         sortable: true,
         draggable: true,
         renderCell: ({ row }) => formatCell(row.properties[id]),
       };
     }),
-    [estimatedColumnWidths, stableGridColumnConfigs, t],
+    [estimatedColumnWidths, visible, pins, t],
   );
   useEffect(() => {
-    setManagedColumns((current) => current.datasetKey === datasetColumnKey
-      ? current
-      : createManagedColumnState(datasetColumnKey, columnOrder));
-    setGridSortColumns([]);
-  }, [collection, columnOrder, datasetColumnKey]);
-
-  useEffect(() => {
-    onVisibleColumnOrderChange?.(visibleDataColumnIds);
-  }, [onVisibleColumnOrderChange, visibleDataColumnOrderKey]);
+    onVisibleColumnOrderChange?.(visible);
+  }, [onVisibleColumnOrderChange, visible]);
 
   const handleGridSortChange = useCallback((next: GridSortColumn[]) => {
     setGridSortColumns(next.slice(-1));
   }, []);
-  const handleGridColumnReorder = useCallback((sourceId: string, targetId: string) => {
-    setManagedColumns((current) => {
-      const state = current.datasetKey === datasetColumnKey
-        ? current
-        : createManagedColumnState(datasetColumnKey, columnOrder);
-      const previousIndex = state.order.indexOf(sourceId);
-      const nextIndex = state.order.indexOf(targetId);
-      if (previousIndex < 0 || nextIndex < 0) return state;
-      return { ...state, order: arrayMove(state.order, previousIndex, nextIndex) };
-    });
-  }, [columnOrder, datasetColumnKey]);
-  const handleToggleColumnVisibility = useCallback((columnId: string) => {
-    setManagedColumns((current) => {
-      const state = current.datasetKey === datasetColumnKey
-        ? current
-        : createManagedColumnState(datasetColumnKey, columnOrder);
-      const hidden = new Set(state.hidden);
-      if (hidden.has(columnId)) hidden.delete(columnId);
-      else hidden.add(columnId);
-      return { ...state, hidden: [...hidden] };
-    });
-  }, [columnOrder, datasetColumnKey]);
-  const handleToggleColumnPin = useCallback((columnId: string, side: "start" | "end") => {
-    setManagedColumns((current) => {
-      const state = current.datasetKey === datasetColumnKey
-        ? current
-        : createManagedColumnState(datasetColumnKey, columnOrder);
-      const pinnedStart = state.pinnedStart.filter((id) => id !== columnId);
-      const pinnedEnd = state.pinnedEnd.filter((id) => id !== columnId);
-      const alreadyPinned = side === "start"
-        ? state.pinnedStart.includes(columnId)
-        : state.pinnedEnd.includes(columnId);
-      if (!alreadyPinned) {
-        (side === "start" ? pinnedStart : pinnedEnd).push(columnId);
-      }
-      return { ...state, pinnedStart, pinnedEnd };
-    });
-  }, [columnOrder, datasetColumnKey]);
-  const handleShowAllColumns = useCallback(() => {
-    setManagedColumns((current) => ({ ...current, hidden: [] }));
+  const handleGridColumnReorder = useCallback((from: string, to: string) => {
+    dispatch({ type: "move", from, to });
   }, []);
   const handleGridCellClick = useCallback(
     ({ row }: { row: GridAttributeRow }) => onSelect(row.id),
@@ -487,50 +200,7 @@ export default function AttributeTable({
               </svg>
             </button>
           )}
-          <details className="react-table__column-manager">
-            <summary>
-              {t("table.columns")} {visibleDataColumnCount}/{resolvedManagedColumns.order.length}
-            </summary>
-            <div className="react-table__column-menu">
-              <div>
-                <strong>{t("table.columnVisibility")}</strong>
-                <button
-                  type="button"
-                  onClick={handleShowAllColumns}
-                >
-                  {t("table.showAllColumns")}
-                </button>
-              </div>
-              <div className="react-table__column-list">
-                <DndContext
-                  sensors={dragSensors}
-                  collisionDetection={closestCenter}
-                  autoScroll={false}
-                  onDragEnd={handleColumnDragEnd}
-                >
-                  <SortableContext
-                    items={resolvedManagedColumns.order}
-                    strategy={verticalListSortingStrategy}
-                  >
-                    {resolvedManagedColumns.order.map((columnId) => (
-                      <SortableColumnOption
-                        key={columnId}
-                        columnId={columnId}
-                        visible={!hiddenColumnSet.has(columnId)}
-                        pinned={pinnedStartSet.has(columnId) ? "start"
-                          : pinnedEndSet.has(columnId) ? "end" : false}
-                        moveLabel={t("table.moveColumn", { column: columnId })}
-                        pinStartLabel={t("table.pinColumnStart", { column: columnId })}
-                        pinEndLabel={t("table.pinColumnEnd", { column: columnId })}
-                        onToggleVisibility={() => handleToggleColumnVisibility(columnId)}
-                        onTogglePin={(side) => handleToggleColumnPin(columnId, side)}
-                      />
-                    ))}
-                  </SortableContext>
-                </DndContext>
-              </div>
-            </div>
-          </details>
+          <ColumnManager layout={layout} dispatch={dispatch} visibleCount={visible.length} pins={pins} />
         </div>
       </div>
 

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import type {
   FeatureCollectionGeometry,
+  FeatureGeometry,
   FeatureId,
   VisualizationConfig,
 } from "../../domain/types";
@@ -11,7 +12,7 @@ import "./map-viewer.css";
 
 type MapViewerProps = {
   collection: FeatureCollectionGeometry | null;
-  selectedId: FeatureId | null;
+  selectedFeature?: FeatureGeometry;
   onSelect: (id: FeatureId) => void;
   visualization: VisualizationConfig;
   toolbar?: ReactNode;
