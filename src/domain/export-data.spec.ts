@@ -39,6 +39,43 @@ it("projects a line without mutating its original positions or elevation", () =>
   expect(data.features[0].geometry).toMatchObject({ coordinates: [[127, 38, 42], [127, 37, 50]] });
 });
 
+it("refreshes feature and nested geometry bounds without dropping elevation or changing the original", () => {
+  const source: FeatureCollectionGeometry = {
+    type: "FeatureCollection", bbox: [127, 37, 127, 38],
+    features: [{
+      type: "Feature", properties: {}, bbox: [127, 37, 127, 38],
+      geometry: {
+        type: "GeometryCollection", bbox: [127, 37, 127, 38],
+        geometries: [
+          { type: "Point", coordinates: [127, 38, 42], bbox: [127, 38, 42, 127, 38, 42] },
+          { type: "Point", coordinates: [127, 37, 50] },
+        ],
+      },
+    }],
+  };
+  const before = structuredClone(source);
+  const output = prepareExportCollection(source, [], getSridOption(5186)!.proj4);
+  const [feature] = output.features;
+  if (feature.geometry?.type !== "GeometryCollection") throw new Error("Expected a geometry collection");
+  expect(feature.bbox?.map(Math.round)).toEqual([200000, 489013, 200000, 600000]);
+  expect(output.bbox).toEqual(feature.bbox);
+  expect(feature.geometry.bbox).toEqual(feature.bbox);
+  expect(feature.geometry.geometries[0].bbox).toEqual([200000, 600000, 42, 200000, 600000, 42]);
+  expect(feature.geometry.geometries[1]).not.toHaveProperty("bbox");
+  expect(source).toEqual(before);
+});
+
+it("omits stale projected bounds when a feature has no geometry", () => {
+  const source: FeatureCollectionGeometry = {
+    type: "FeatureCollection", bbox: [127, 37, 127, 38],
+    features: [{ type: "Feature", properties: {}, geometry: null, bbox: [127, 37, 127, 38] }],
+  };
+  const output = prepareExportCollection(source, [], getSridOption(5186)!.proj4);
+  expect(output).not.toHaveProperty("bbox");
+  expect(output.features[0]).not.toHaveProperty("bbox");
+  expect(prepareExportCollection(source, [], null)).toEqual(source);
+});
+
 describe("data exports", () => {
   it("exports all displayed rows as Excel-friendly CSV", () => {
     const source = collection(3);

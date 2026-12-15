@@ -3,7 +3,7 @@ import JSZip from "jszip";
 import { createShapefileLayer, singleFieldDbf } from "./test-fixtures";
 import { parseArchive } from "./parse-archive";
 import { inspectZipEntries } from "./inspect-zip";
-import { exportProjection } from "./srid";
+import { exportProjection, getSridOption } from "./srid";
 import { createCsv, createGeoJson, prepareExportCollection } from "./export-data";
 import type { FeatureCollectionGeometry, ParseMode } from "./types";
 
@@ -69,6 +69,33 @@ describe("좌표 및 속성 정합성", () => {
     }
     expect.soft(inspection.mixedProjections).toBe(false);
     expect(exportProjection(inspection, null)).not.toBeNull();
+  });
+
+  it.each(["LineString", "Polygon"] as const)("원본 좌표 내보내기에서 %s의 경계를 실제 좌표로 계산한다", async type => {
+    const start = [200000, 600000];
+    const end = [201000, 601000];
+    const layer = await createShapefileLayer({
+      type: "FeatureCollection",
+      features: [{
+        type: "Feature", properties: { seq: 1 },
+        geometry: type === "LineString"
+          ? { type, coordinates: [start, end] }
+          : { type, coordinates: [[start, [200000, 601000], end, [201000, 600000], start]] },
+      }],
+    });
+    const projection = getSridOption(5186)!.proj4;
+    const { collection } = await read(layer, "full", projection);
+    const before = structuredClone(collection);
+    const exported = prepareExportCollection(collection, ["seq"], projection);
+    const geometry = JSON.parse(createGeoJson(exported)).features[0].geometry;
+    expect(geometry.bbox.map(Math.round)).toEqual([200000, 600000, 201000, 601000]);
+    const positions = type === "LineString" ? geometry.coordinates : geometry.coordinates[0];
+    const [west, south, east, north] = geometry.bbox;
+    for (const [x, y] of positions) {
+      expect(x >= west && x <= east && y >= south && y <= north).toBe(true);
+    }
+    expect(prepareExportCollection(collection, ["seq"], null)).toEqual(before);
+    expect(collection).toEqual(before);
   });
 
   it("Quick GeoJSON 저장 시 짧은 선의 두 끝점을 유지한다", async () => {

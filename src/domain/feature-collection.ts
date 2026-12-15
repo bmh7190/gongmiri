@@ -39,23 +39,27 @@ export const visitGeometry = (
 };
 
 export const computeBounds = (
-  collection: FeatureCollectionGeometry,
+  source: FeatureCollectionGeometry | Geometry,
 ): [[number, number], [number, number]] | null => {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
 
-  for (const feature of collection.features ?? []) {
-    if (!feature.geometry) continue;
-    visitGeometry(feature.geometry, (position) => {
-      const [x, y] = position;
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return;
-      minX = Math.min(minX, x!);
-      minY = Math.min(minY, y!);
-      maxX = Math.max(maxX, x!);
-      maxY = Math.max(maxY, y!);
-    });
+  function include([x, y]: Position) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+
+  if (source.type === "FeatureCollection") {
+    for (const feature of source.features) {
+      if (feature.geometry) visitGeometry(feature.geometry, include);
+    }
+  } else {
+    visitGeometry(source, include);
   }
 
   return Number.isFinite(minX)
