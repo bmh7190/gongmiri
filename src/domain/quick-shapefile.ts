@@ -1,3 +1,5 @@
+import { readDbfHeader } from "./parse-dbf";
+
 export type ShapefileScale = {
   records: number;
   coordinates: number;
@@ -130,23 +132,15 @@ const sampleDbf = (
   selectedIndices: number[],
 ): ArrayBuffer => {
   const source = new Uint8Array(dbf);
-  const sourceView = new DataView(dbf);
-  if (source.length < 32) throw new Error("invalidDbfHeader");
-  const sourceRecords = sourceView.getUint32(4, true);
-  const headerBytes = sourceView.getUint16(8, true);
-  const recordBytes = sourceView.getUint16(10, true);
-  if (headerBytes < 32 || recordBytes < 1 || headerBytes > source.length) {
-    throw new Error("invalidDbfHeader");
-  }
-  const validIndices = selectedIndices.filter((index) => index < sourceRecords);
-  const output = new Uint8Array(headerBytes + validIndices.length * recordBytes + 1);
+  const { records, headerBytes, recordBytes } = readDbfHeader(dbf);
+  const output = new Uint8Array(headerBytes + selectedIndices.length * recordBytes + 1);
   output.set(source.subarray(0, headerBytes));
   const outputView = new DataView(output.buffer);
-  outputView.setUint32(4, validIndices.length, true);
-  validIndices.forEach((sourceIndex, outputIndex) => {
+  outputView.setUint32(4, selectedIndices.length, true);
+  selectedIndices.forEach((sourceIndex, outputIndex) => {
     const sourceStart = headerBytes + sourceIndex * recordBytes;
     const sourceEnd = sourceStart + recordBytes;
-    if (sourceEnd > source.length) throw new Error("invalidDbfRecord");
+    if (sourceIndex >= records) throw new Error("invalidDbfRecord");
     output.set(source.subarray(sourceStart, sourceEnd), headerBytes + outputIndex * recordBytes);
   });
   output[output.length - 1] = 0x1a;
