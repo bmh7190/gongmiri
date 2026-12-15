@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  ExportPayload,
   ExportRequest,
   ExportWorkerMessage,
 } from "../../domain/export-protocol";
-
-type ExportPayload = Omit<ExportRequest, "id">;
 
 type PendingExport = {
   resolve: (buffer: ArrayBuffer) => void;
@@ -30,12 +29,14 @@ export const useExportWorker = () => {
       if (event.data.status === "success") pending.resolve(event.data.buffer);
       else pending.reject(new Error("exportFailed"));
     });
-    worker.addEventListener("error", () => {
+    const fail = () => {
       const pending = pendingRef.current;
       pendingRef.current = null;
       setIsExporting(false);
       pending?.reject(new Error("exportFailed"));
-    });
+    };
+    worker.addEventListener("error", fail);
+    worker.addEventListener("messageerror", fail);
     workerRef.current = worker;
   }, []);
 
@@ -62,9 +63,14 @@ export const useExportWorker = () => {
       pendingRef.current = { resolve, reject };
     });
     setIsExporting(true);
-    worker.postMessage({ ...payload, id } satisfies ExportRequest);
+    try {
+      worker.postMessage({ ...payload, id } satisfies ExportRequest);
+    } catch {
+      stopWorker(new Error("exportFailed"));
+      startWorker();
+    }
     return promise;
-  }, []);
+  }, [startWorker, stopWorker]);
 
   const cancelExport = useCallback(() => {
     const reason = new Error("Export cancelled");

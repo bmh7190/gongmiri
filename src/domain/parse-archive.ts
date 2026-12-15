@@ -4,7 +4,7 @@ import { parseShapefileGeometries } from "./parse-shapefile";
 import { parseDbfProperties } from "./parse-dbf";
 import { prepareParsedDataset, shouldUseQuickMode } from "./prepare-dataset";
 import { QUICK_PREVIEW_LIMIT } from "./quick-preview";
-import { inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
+import { allocateSamples, inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
 import type { ParseErrorCode, ParseInput, ParseProgress } from "./parser-protocol";
 import type { FeatureCollectionGeometry, ParsedDataset } from "./types";
 
@@ -51,6 +51,9 @@ export async function parseArchive(
   });
   const mode = autoQuick ? "quick" : input.mode;
   const preSampled = mode === "quick" && totalFeatures > QUICK_PREVIEW_LIMIT;
+  const targets = preSampled
+    ? allocateSamples(layers.map((layer) => layer.scale.records), QUICK_PREVIEW_LIMIT)
+    : null;
   const manual = input.srid ? getSridOption(input.srid)?.proj4 : undefined;
   const hasMissingPrj = layers.some((layer) => !layer.prj);
   const collection: FeatureCollectionGeometry = { type: "FeatureCollection", features: [] };
@@ -69,9 +72,14 @@ export async function parseArchive(
     if (!projection) throw new ParserFailure("parseFailed");
 
     const { records } = layer.scale;
-    const sample = preSampled
-      ? sampleShapefileLayer(layer.shp, layer.shx, layer.dbf,
-          Math.max(1, Math.floor(QUICK_PREVIEW_LIMIT * records / totalFeatures)))
+    const target = targets?.[index] ?? records;
+    if (!target) {
+      recordOffset += records;
+      step("layerComplete", 1);
+      continue;
+    }
+    const sample = target < records
+      ? sampleShapefileLayer(layer.shp, layer.shx, layer.dbf, target)
       : undefined;
     step("reprojecting", 0.15);
     const geometries = parseShapefileGeometries(sample?.shp ?? layer.shp, projection);

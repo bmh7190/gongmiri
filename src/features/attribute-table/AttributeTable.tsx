@@ -107,10 +107,10 @@ function AttributeGrid({
   const { visible, pins } = useMemo(() => resolveLayout(layout), [layout]);
   const [gridSortColumns, setGridSortColumns] = useState<readonly GridSortColumn[]>([]);
   const estimatedColumnWidths = useMemo(() => {
-    const stride = Math.max(1, Math.floor(sourceRows.length / WIDTH_SAMPLE_LIMIT));
-    const sample = sourceRows
-      .filter((_, index) => index % stride === 0)
-      .slice(0, WIDTH_SAMPLE_LIMIT);
+    const size = Math.min(sourceRows.length, WIDTH_SAMPLE_LIMIT);
+    const sample = Array.from({ length: size }, (_, index) =>
+      sourceRows[Math.floor(index * sourceRows.length / size)],
+    );
     return new Map(columnOrder.map((column) => [
       column,
       estimateWidth([column, ...sample.map((row) => row.properties[column])]),

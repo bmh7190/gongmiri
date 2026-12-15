@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { FeatureCollectionGeometry, VisualizationConfig, VisualizationSettings } from "../../domain/types";
+import type { ParsedDataset, VisualizationConfig, VisualizationSettings } from "../../domain/types";
 import {
   buildCategoryStops,
   buildNumericStops,
@@ -17,47 +17,40 @@ const createDefaultVisualization = (): VisualizationSettings => ({
   cluster: false,
 });
 
-export function useVisualization(collection?: FeatureCollectionGeometry) {
-  const [visualizationSettings, setVisualizationSettings] = useState(createDefaultVisualization);
+export function useVisualization(dataset?: ParsedDataset) {
+  const [settings, setSettings] = useState(createDefaultVisualization);
+  const { colorMode, categoryField, numericField, numericScale, pointSizeField } = settings;
+  const collection = dataset?.collection;
+  const columns = dataset?.result.columns;
+
+  const categoryStops = useMemo(
+    () => collection && colorMode === "category" && categoryField
+      ? buildCategoryStops(collection, categoryField) : [],
+    [collection, colorMode, categoryField],
+  );
+  const numeric = useMemo(
+    () => collection && colorMode === "continuous" && numericField
+      ? buildNumericStops(collection, numericField, numericScale) : { stops: [], domain: null },
+    [collection, colorMode, numericField, numericScale],
+  );
+
   const visualization = useMemo<VisualizationConfig>(() => {
-    const categoryStops =
-      collection && visualizationSettings.categoryField
-        ? buildCategoryStops(collection, visualizationSettings.categoryField)
-        : [];
-    const numeric =
-      collection && visualizationSettings.numericField
-        ? buildNumericStops(
-            collection,
-            visualizationSettings.numericField,
-            visualizationSettings.numericScale,
-          )
-        : { stops: [], domain: null };
-    const pointSizeStops =
-      collection && visualizationSettings.pointSizeField
-        ? buildPointSizeStops(
-            collection,
-            visualizationSettings.pointSizeField,
-            visualizationSettings.pointSizeRange,
-          )
-        : null;
+    const summary = columns?.find((column) => column.name === pointSizeField)?.numericSummary;
     return {
-      ...visualizationSettings,
+      ...settings,
       categoryStops,
       numericStops: numeric.stops,
       numericDomain: numeric.domain,
-      pointSizeStops,
+      pointSizeStops: buildPointSizeStops(summary, settings.pointSizeRange),
     };
-  }, [collection, visualizationSettings]);
-  const hasPoints = useMemo(
-    () =>
-      collection?.features.some((feature) =>
-        feature.geometry?.type === "Point" || feature.geometry?.type === "MultiPoint"
-      ) ?? false,
-    [collection],
-  );
+  }, [settings, columns, pointSizeField, categoryStops, numeric]);
+
+  const hasPoints = dataset?.result.geometryTypes.some(
+    (type) => type === "Point" || type === "MultiPoint",
+  ) ?? false;
 
   function update(change: Partial<VisualizationSettings>) {
-    setVisualizationSettings((current) => ({ ...current, ...change }));
+    setSettings((current) => ({ ...current, ...change }));
   }
   return { visualization, hasPoints, update };
 }

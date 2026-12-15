@@ -38,6 +38,7 @@ const renderDialog = async (initialFormat: "csv" | "geojson") => {
         parseMode="full"
         sourceProjection="+proj=tmerc +lat_0=38 +lon_0=127"
         sourceProjectionLabel="EPSG:5179"
+        allFields={["name", "score"]}
         defaultFields={["score", "name"]}
         initialFormat={initialFormat}
         onClose={() => {}}

@@ -3,12 +3,12 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
 import type {
   FeatureCollectionGeometry,
+  FeatureGeometry,
   FeatureId,
   VisualizationConfig,
 } from "../../domain/types";
 import { extractPointCollection } from "../../domain/visualization";
 import { computeBounds } from "../../domain/feature-collection";
-import { createQuickPreview } from "../../domain/quick-preview";
 import {
   createTileSet,
   registerTileProtocol,
@@ -31,7 +31,7 @@ const EMPTY: GeoJSON.FeatureCollection = {
 
 type UseMapLibreOptions = {
   collection: FeatureCollectionGeometry | null;
-  selectedId: FeatureId | null;
+  selectedFeature?: FeatureGeometry;
   onSelect: (id: FeatureId) => void;
   popupTitle: string;
   visualization: VisualizationConfig;
@@ -39,7 +39,7 @@ type UseMapLibreOptions = {
 
 export const useMapLibre = ({
   collection,
-  selectedId,
+  selectedFeature,
   onSelect,
   popupTitle,
   visualization,
@@ -50,6 +50,7 @@ export const useMapLibre = ({
   const onSelectRef = useRef(onSelect);
   const popupTitleRef = useRef(popupTitle);
   const popupRef = useRef<maplibregl.Popup | null>(null);
+  const selectedId = selectedFeature?.id;
   const lastSelectedRef = useRef(selectedId);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -162,18 +163,18 @@ export const useMapLibre = ({
     source?.setTiles?.([nextTiles.url]);
     releaseTileSet(tileKeyRef.current);
     tileKeyRef.current = nextTiles.key;
-    const clusterSource = map.getSource(CLUSTER_SOURCE) as GeoJSONSource | undefined;
-    const clusterCollection =
-      collection.features.length > 25_000
-        ? createQuickPreview(collection, 25_000)
-        : collection;
-    clusterSource?.setData(extractPointCollection(clusterCollection));
-
     const bounds = computeBounds(collection);
     if (bounds) {
       map.fitBounds(bounds, { padding: 44, maxZoom: 14, duration: 650 });
     }
   }, [collection, ready]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const source = map.getSource(CLUSTER_SOURCE) as GeoJSONSource | undefined;
+    source?.setData(visualization.cluster && collection ? extractPointCollection(collection) : EMPTY);
+  }, [ready, collection, visualization.cluster]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -185,9 +186,7 @@ export const useMapLibre = ({
     const map = mapRef.current;
     if (!ready || !map) return;
     const source = map.getSource(SELECTED_SOURCE_ID) as GeoJSONSource | undefined;
-    const feature = collection?.features.find(
-      (candidate) => String(candidate.id ?? "") === selectedId,
-    );
+    const feature = selectedFeature;
     source?.setData(
       feature?.geometry
         ? { type: "FeatureCollection", features: [{ ...feature, geometry: feature.geometry }] }
@@ -213,7 +212,7 @@ export const useMapLibre = ({
         }
       }
     }
-  }, [collection, ready, selectedId]);
+  }, [ready, selectedId, selectedFeature]);
 
   return { containerRef, ready, error };
 };

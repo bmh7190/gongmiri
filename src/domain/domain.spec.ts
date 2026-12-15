@@ -221,7 +221,7 @@ describe("data exports", () => {
   it("exports a selected subset as Excel-friendly CSV", () => {
     const source = collection(3);
     const selected = selectExportCollection(source, ["1"]);
-    const csv = createCsv(selected);
+    const csv = createCsv(selected.features, ["value", "group"]);
     expect(selected.features).toHaveLength(1);
     expect(csv.startsWith("\uFEFFfeature_id,value,group")).toBe(true);
     expect(csv).toContain("1,1,odd");
@@ -261,7 +261,7 @@ describe("data exports", () => {
 
     const prepared = prepareExportCollection(source, ["score", "name"], null);
     expect(Object.keys(prepared.features[0]?.properties ?? {})).toEqual(["score", "name"]);
-    expect(createCsv(prepared)).toContain("feature_id,score,name");
+    expect(createCsv(prepared.features, ["score", "name"])).toContain("feature_id,score,name");
   });
 });
 

@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FeatureId, ParsedDataset, SridCode, ZipInspection } from "../../domain/types";
+import { createFeatureLookup } from "../../domain/feature-collection";
 import { exportProjection } from "../../domain/srid";
 import AttributeTable from "../../features/attribute-table/AttributeTable";
 import ExportDialog from "../../features/export/ExportDialog";
@@ -24,7 +25,8 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
   const [visibleTableFields, setVisibleTableFields] = useState<string[]>([]);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const { visualization, hasPoints, update } = useVisualization(dataset?.collection);
+  const { visualization, hasPoints, update } = useVisualization(dataset);
+  const lookup = useMemo(() => dataset && createFeatureLookup(dataset.collection), [dataset]);
 
   const handleOpenExport = useCallback((trigger: HTMLButtonElement) => {
     exportTriggerRef.current = trigger;
@@ -45,8 +47,8 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
 
   if (!dataset) return null;
   const { collection, result } = dataset;
-  const selectedId = selected && collection.features.some((f) => String(f.id) === selected)
-    ? selected : collection.features[0]?.id?.toString() ?? null;
+  const feature = (selected ? lookup?.(selected) : undefined) ?? collection.features[0];
+  const selectedId = feature?.id?.toString() ?? null;
   const sourceProjection = exportProjection(inspection, srid);
   const code = srid ?? inspection.detectedSridCode;
   function projectionLabel() {
@@ -69,7 +71,7 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
           <Suspense fallback={<div className="react-map-loading">{t("map.loading")}</div>}>
             <MapViewer
               collection={collection}
-              selectedId={selectedId}
+              selectedFeature={feature}
               onSelect={setSelected}
               visualization={visualization}
               toolbar={(
@@ -115,6 +117,7 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
           parseMode={dataset.mode}
           sourceProjection={sourceProjection}
           sourceProjectionLabel={projectionLabel()}
+          allFields={result.columns.map((column) => column.name)}
           defaultFields={visibleTableFields}
           onClose={handleCloseExport}
         />
