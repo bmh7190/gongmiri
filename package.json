@@ -45,6 +45,7 @@
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.7.1",
     "@mapbox/shp-write": "^0.4.3",
+    "@maplibre/maplibre-gl-style-spec": "^24.3.1",
     "@types/chrome": "^0.1.27",
     "@types/geojson": "^7946.0.16",
     "@types/node": "^24.10.0",

@@ -34,6 +34,27 @@ describe("visualization stops", () => {
       .toEqual(buildNumericStops(data, "value", "equal"));
   });
 
+  it.each(["equal", "quantile"] as const)("ignores blank fields but keeps zero for %s", scale => {
+    const data = collection(6);
+    [0, 10, 20, null, " ", ""].forEach((v, i) => { data.features[i].properties = { value: v }; });
+    const column = summarizeCollection(data, "test").columns[0];
+    expect(column).toMatchObject({ dataType: "number", empty: 3 });
+    const result = buildNumericStops(data, column, scale);
+    expect(result.stops.map(stop => stop.value)).toEqual([0, 5, 10, 15, 20]);
+    expect(buildNumericStops(data, "value", scale)).toEqual(result);
+    data.features[0].properties = {};
+    expect(buildNumericStops(data, "value", scale).domain).toEqual([10, 20]);
+  });
+
+  it.each(["equal", "quantile"] as const)("keeps both endpoint colors for adjacent integers in %s", scale => {
+    const data = collection(2);
+    const max = Number.MAX_SAFE_INTEGER;
+    data.features[0].properties = { value: max - 1 };
+    data.features[1].properties = { value: max };
+    const { stops } = buildNumericStops(data, "value", scale, ["red", "orange", "yellow", "green", "blue"]);
+    expect(stops).toEqual([{ value: max - 1, color: "red" }, { value: max, color: "blue" }]);
+  });
+
   it("uses the actual distribution for quantiles regardless of cached extrema", () => {
     const data = collection(5);
     [100, 1, 4, 2, 3].forEach((value, i) => { data.features[i].properties = { value }; });

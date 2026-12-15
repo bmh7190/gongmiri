@@ -1,7 +1,22 @@
 import type { ExpressionSpecification, Map } from "maplibre-gl";
 import type { VisualizationConfig } from "../../domain/types";
-import { CATEGORY_OTHER_COLOR } from "../../domain/visualization";
+import { NEUTRAL_COLOR } from "../../domain/visualization";
 import { CLUSTER_CIRCLES, CLUSTER_LABELS, CLUSTER_POINTS, LINE, POINT, POLYGON_FILL } from "./map-layers";
+
+const DEFAULT_RADIUS = 4;
+
+// Guard before interpolation so null, absent fields and blank text never become zero.
+function numericPaint(
+  field: string,
+  stops: [number, number | string][],
+  missing: number | string,
+): ExpressionSpecification {
+  const value: ExpressionSpecification = ["get", field];
+  const paint = stops.length === 1
+    ? stops[0][1]
+    : ["interpolate", ["linear"], ["number", value], ...stops.flat()];
+  return ["case", ["==", ["typeof", value], "number"], paint, missing] as ExpressionSpecification;
+}
 
 export const buildColor = (
   visualization: VisualizationConfig,
@@ -14,7 +29,7 @@ export const buildColor = (
   ) {
     const regular = visualization.categoryStops.filter((stop) => !stop.isOther);
     const other = visualization.categoryStops.find((stop) => stop.isOther)?.color
-      ?? CATEGORY_OTHER_COLOR;
+      ?? NEUTRAL_COLOR;
     return [
       "match",
       ["to-string", ["coalesce", ["get", visualization.categoryField], ""]],
@@ -28,13 +43,11 @@ export const buildColor = (
     visualization.numericStops.length > 0 &&
     visualization.numericDomain
   ) {
-    if (visualization.numericStops.length === 1) return visualization.numericStops[0]!.color;
-    return [
-      "interpolate",
-      ["linear"],
-      ["coalesce", ["to-number", ["get", visualization.numericField]], visualization.numericDomain[0]],
-      ...visualization.numericStops.flatMap((stop) => [stop.value, stop.color]),
-    ] as ExpressionSpecification;
+    return numericPaint(
+      visualization.numericField,
+      visualization.numericStops.map(stop => [stop.value, stop.color]),
+      NEUTRAL_COLOR,
+    );
   }
   return fallback;
 };
@@ -48,16 +61,10 @@ export function applyVisualization(map: Map, visualization: VisualizationConfig)
   map.setPaintProperty(POLYGON_FILL, "fill-color", polygonColor);
   map.setPaintProperty(LINE, "line-color", lineColor);
 
-  const sizeStops = visualization.pointSizeStops;
-  const radius =
-    visualization.pointSizeField && sizeStops && sizeStops.length >= 2
-      ? [
-          "interpolate",
-          ["linear"],
-          ["coalesce", ["to-number", ["get", visualization.pointSizeField]], sizeStops[0]!.value],
-          ...sizeStops.flatMap((stop) => [stop.value, stop.radius]),
-        ] as ExpressionSpecification
-      : 4;
+  const { pointSizeField, pointSizeStops } = visualization;
+  const radius = pointSizeField && pointSizeStops?.length
+    ? numericPaint(pointSizeField, pointSizeStops.map(stop => [stop.value, stop.radius]), DEFAULT_RADIUS)
+    : DEFAULT_RADIUS;
   map.setPaintProperty(POINT, "circle-radius", radius);
   map.setPaintProperty(CLUSTER_POINTS, "circle-radius", radius);
 
