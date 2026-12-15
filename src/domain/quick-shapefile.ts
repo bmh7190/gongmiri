@@ -47,6 +47,7 @@ export const inspectShapefileScale = (
   shp: ArrayBuffer,
   shx: ArrayBuffer,
   layer?: string,
+  isDeleted?: (index: number) => boolean,
 ): ShapefileScale => {
   const shpView = new DataView(shp);
   const shxView = new DataView(shx);
@@ -69,7 +70,7 @@ export const inspectShapefileScale = (
       shpView.getInt32(offset) !== index + 1 || shpView.getInt32(offset + 4) * 2 !== contentBytes) {
       throw new ParserFailure("invalidIndex", layer);
     }
-    coordinates += recordCoordinateCount(shpView, offset, contentBytes);
+    if (!isDeleted?.(index)) coordinates += recordCoordinateCount(shpView, offset, contentBytes);
     expectedOffset = offset + 8 + contentBytes;
   }
   if (expectedOffset !== shp.byteLength) throw new ParserFailure("invalidIndex", layer);
@@ -124,8 +125,12 @@ export const sampleShapefileLayer = (
   shp: ArrayBuffer,
   shx: ArrayBuffer,
   target: number,
+  activeIndices?: number[],
 ): SampledShapefileLayer => {
-  const selectedIndices = createSampleIndices(recordCount(shx), target);
+  let selectedIndices: number[];
+  if (!activeIndices) selectedIndices = createSampleIndices(recordCount(shx), target);
+  else if (target >= activeIndices.length) selectedIndices = activeIndices;
+  else selectedIndices = createSampleIndices(activeIndices.length, target).map(i => activeIndices[i]);
   return {
     shp: sampleShp(shp, shx, selectedIndices),
     selectedIndices,

@@ -3,7 +3,7 @@ import { getSridOption, projectionFromPrj } from "./srid";
 import { usablePrj } from "./prj";
 import { visitGeometry } from "./feature-collection";
 import { parseShapefileGeometries } from "./parse-shapefile";
-import { parseDbfProperties, readDbfHeader } from "./parse-dbf";
+import { indexDbf, parseDbfProperties } from "./parse-dbf";
 import { planDataset } from "./prepare-dataset";
 import { summarizeCollection } from "./summarize-collection";
 import { inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
@@ -16,13 +16,14 @@ async function readLayers(buffer: ArrayBuffer) {
   for (const entry of entries.filter(isCompleteLayer)) {
     const shp = await readBuffer(entry.shp);
     const shx = await readBuffer(entry.shx);
-    const dbf = await readBuffer(entry.dbf);
-    const scale = inspectShapefileScale(shp, shx, entry.path);
-    if (readDbfHeader(dbf).records !== scale.records) {
+    const dbf = indexDbf(await readBuffer(entry.dbf));
+    const scale = inspectShapefileScale(shp, shx, entry.path, dbf.isDeleted);
+    if (dbf.records !== scale.records) {
       throw new ParserFailure("parseFailed");
     }
     layers.push({
-      shp, shx, dbf, scale,
+      shp, shx, dbf,
+      scale: { records: dbf.activeIndices?.length ?? scale.records, coordinates: scale.coordinates },
       path: entry.path,
       prj: usablePrj(await readText(entry.prj)),
       cpg: await readText(entry.cpg),
@@ -57,7 +58,8 @@ export async function parseArchive(
     const projection = hasMissingPrj ? fileProjection ?? manual : manual ?? fileProjection;
     if (!projection) throw new ParserFailure("invalidCoordinates", layer.path);
 
-    const { records } = layer.scale;
+    // IDs span physical rows, even when the entire layer was marked deleted.
+    const { records, activeIndices } = layer.dbf;
     const target = targets[index];
     if (!target) {
       recordOffset += records;
@@ -65,7 +67,7 @@ export async function parseArchive(
       continue;
     }
     const sample = target < records
-      ? sampleShapefileLayer(layer.shp, layer.shx, target)
+      ? sampleShapefileLayer(layer.shp, layer.shx, target, activeIndices)
       : undefined;
     step("reprojecting", 0.15);
     const geometries = parseShapefileGeometries(sample?.shp ?? layer.shp, projection);
