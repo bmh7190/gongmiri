@@ -1,5 +1,4 @@
 import { ParserFailure } from "./parser-protocol";
-import { readDbfHeader } from "./parse-dbf";
 
 export type ShapefileScale = {
   records: number;
@@ -8,7 +7,6 @@ export type ShapefileScale = {
 
 export type SampledShapefileLayer = {
   shp: ArrayBuffer;
-  dbf?: ArrayBuffer;
   selectedIndices: number[];
 };
 
@@ -122,36 +120,14 @@ const sampleShp = (
   return output.buffer;
 };
 
-const sampleDbf = (
-  dbf: ArrayBuffer,
-  selectedIndices: number[],
-): ArrayBuffer => {
-  const source = new Uint8Array(dbf);
-  const { records, headerBytes, recordBytes } = readDbfHeader(dbf);
-  const output = new Uint8Array(headerBytes + selectedIndices.length * recordBytes + 1);
-  output.set(source.subarray(0, headerBytes));
-  const outputView = new DataView(output.buffer);
-  outputView.setUint32(4, selectedIndices.length, true);
-  selectedIndices.forEach((sourceIndex, outputIndex) => {
-    const sourceStart = headerBytes + sourceIndex * recordBytes;
-    const sourceEnd = sourceStart + recordBytes;
-    if (sourceIndex >= records) throw new Error("invalidDbfRecord");
-    output.set(source.subarray(sourceStart, sourceEnd), headerBytes + outputIndex * recordBytes);
-  });
-  output[output.length - 1] = 0x1a;
-  return output.buffer;
-};
-
 export const sampleShapefileLayer = (
   shp: ArrayBuffer,
   shx: ArrayBuffer,
-  dbf: ArrayBuffer | undefined,
   target: number,
 ): SampledShapefileLayer => {
   const selectedIndices = createSampleIndices(recordCount(shx), target);
   return {
     shp: sampleShp(shp, shx, selectedIndices),
-    dbf: dbf ? sampleDbf(dbf, selectedIndices) : undefined,
     selectedIndices,
   };
 };

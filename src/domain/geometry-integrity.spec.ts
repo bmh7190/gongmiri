@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
-import { createShapefileLayer } from "./test-fixtures";
+import { createShapefileLayer, singleFieldDbf } from "./test-fixtures";
 import { parseArchive } from "./parse-archive";
 import { inspectZipEntries } from "./inspect-zip";
 import { exportProjection } from "./srid";
-import { createGeoJson, prepareExportCollection } from "./export-data";
+import { createCsv, createGeoJson, prepareExportCollection } from "./export-data";
 import type { FeatureCollectionGeometry, ParseMode } from "./types";
 
 type Layer = Awaited<ReturnType<typeof createShapefileLayer>>;
@@ -95,6 +95,26 @@ describe("좌표 및 속성 정합성", () => {
     expect(quick.features).toHaveLength(25000);
     for (const feature of [quick.features[0], quick.features[12345], quick.features.at(-1)!]) {
       expect(feature).toEqual(full.features[Number(feature.id) - 1]);
+    }
+  });
+
+  it("Quick 표본 밖의 긴 정수도 같은 열의 원본 자릿수 보존에 반영한다", async () => {
+    const count = 25_001;
+    const layer = await createShapefileLayer(points(count));
+    const values = Array<string>(count).fill("42");
+    values[0] = "0000000000000000042";
+    values[1] = "";
+    values[count - 1] = "1111010100100010002";
+    layer.dbf = singleFieldDbf("N", 19, values);
+
+    const full = await read(layer);
+    const quick = await read(layer, "quick");
+    expect(quick.collection.features.at(-1)?.id).toBe(count - 1);
+    expect(quick.result.columns[0].dataType).toBe("string");
+    for (const { collection } of [full, quick]) {
+      const rows = collection.features.slice(0, 2);
+      expect(rows.map(row => row.properties?.VALUE)).toEqual([values[0], null]);
+      expect(createCsv(rows, ["VALUE"]).split("\r\n").slice(1)).toEqual(["1," + values[0], "2,"]);
     }
   });
 

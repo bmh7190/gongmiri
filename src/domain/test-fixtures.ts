@@ -44,3 +44,22 @@ export const createShapefileLayer = async (source: FeatureCollectionGeometry): P
   }
   return { shp: buffers.shp, shx: buffers.shx, dbf: buffers.dbf };
 };
+
+export function singleFieldDbf(type: "N" | "D", width: number, values: string[]) {
+  const record = width + 1;
+  const bytes = new Uint8Array(65 + record * values.length + 1);
+  const view = new DataView(bytes.buffer);
+  bytes.set([3, 126, 12, 15]);
+  view.setUint32(4, values.length, true);
+  view.setUint16(8, 65, true);
+  view.setUint16(10, record, true);
+  bytes.set(new TextEncoder().encode("VALUE"), 32);
+  bytes[43] = type.charCodeAt(0);
+  bytes[48] = width;
+  bytes[64] = 13;
+  values.forEach((s, i) => bytes.set(
+    new TextEncoder().encode(" " + s.padStart(width)), 65 + i * record,
+  ));
+  bytes[bytes.length - 1] = 26;
+  return bytes.buffer;
+}
