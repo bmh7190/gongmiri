@@ -12,7 +12,8 @@ import type { FeatureCollectionGeometry, ParsedDataset } from "./types";
 
 async function readLayers(buffer: ArrayBuffer) {
   const layers = [];
-  for (const entry of indexZip(buffer).filter(isCompleteLayer)) {
+  const entries = await indexZip(buffer);
+  for (const entry of entries.filter(isCompleteLayer)) {
     const shp = await readBuffer(entry.shp);
     const shx = await readBuffer(entry.shx);
     const dbf = await readBuffer(entry.dbf);

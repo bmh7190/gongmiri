@@ -14,8 +14,11 @@ export function missingFiles(layer: Layer) {
   return required.filter((key) => !layer[key]).map((key) => "." + key);
 }
 
-// Keep the directory in the identity, but delay decompression until a component is needed.
-export function indexZip(buffer: ArrayBuffer): Layer[] {
+function isAppleDouble(bytes: Uint8Array): boolean {
+  return bytes.length >= 4 && new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0) === 0x00051607;
+}
+
+export async function indexZip(buffer: ArrayBuffer): Promise<Layer[]> {
   const layers = new Map<string, Layer>();
   for (const entry of iter(new Uint8Array(buffer))) {
     const filename = entry.filename.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
@@ -23,6 +26,9 @@ export function indexZip(buffer: ArrayBuffer): Layer[] {
     if (dot <= filename.lastIndexOf("/") + 1) continue;
     const extension = filename.slice(dot + 1).toLowerCase() as Extension;
     if (!extensions.includes(extension)) continue;
+    if (filename.split("/").includes("__MACOSX")) continue;
+    // Outside the metadata folder, a real layer may also have a ._ prefix.
+    if (filename.startsWith("._", filename.lastIndexOf("/") + 1) && isAppleDouble(await entry.read())) continue;
     const path = filename.slice(0, dot);
     const layer: Layer = layers.get(path) ?? { path };
     if (layer[extension]) throw new Error("duplicateLayerFile");
