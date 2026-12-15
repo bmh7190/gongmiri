@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCategoryStops, buildNumericStops } from "./visualization";
+import { summarizeCollection } from "./summarize-collection";
 import { collection } from "./test-fixtures";
 
 describe("visualization stops", () => {
@@ -8,6 +9,42 @@ describe("visualization stops", () => {
     expect(result.domain).toEqual([0, 4]);
     expect(result.stops[0]?.value).toBe(0);
     expect(result.stops[result.stops.length - 1]?.value).toBe(4);
+  });
+
+  it("reads only the cached range for equal intervals", () => {
+    const data = collection(5);
+    const summary = { min: -4, max: 8, mean: 2 };
+    Object.defineProperty(data, "features", {
+      get() { throw new Error("Cached intervals must not read rows"); },
+    });
+    const result = buildNumericStops(data, { name: "value", numericSummary: summary }, "equal");
+    expect(result.stops.map(stop => stop.value)).toEqual([-4, -1, 2, 5, 8]);
+    expect(result.domain).toEqual([-4, 8]);
+    expect(buildNumericStops(data, { name: "value", numericSummary: null }, "equal"))
+      .toEqual({ stops: [], domain: null });
+  });
+
+  it.each([
+    { values: [] }, { values: [10] }, { values: [2, 2, 2] }, { values: [10, null, -5, 1.5] },
+  ])("preserves equal intervals for $values", ({ values }) => {
+    const data = collection(values.length);
+    values.forEach((value, i) => { data.features[i].properties = { value }; });
+    const summary = summarizeCollection(data, "sample").columns[0]?.numericSummary ?? null;
+    expect(buildNumericStops(data, { name: "value", numericSummary: summary }, "equal"))
+      .toEqual(buildNumericStops(data, "value", "equal"));
+  });
+
+  it("uses the actual distribution for quantiles regardless of cached extrema", () => {
+    const data = collection(5);
+    [100, 1, 4, 2, 3].forEach((value, i) => { data.features[i].properties = { value }; });
+    const summary = { min: 1, max: 100, mean: 22 };
+    const result = buildNumericStops(data, { name: "value", numericSummary: summary }, "quantile");
+    expect(result.stops.map(stop => stop.value)).toEqual([1, 2, 3, 4, 100]);
+  });
+
+  it("retains custom palettes for equal intervals", () => {
+    const result = buildNumericStops(collection(3), "value", "equal", ["red", "green"]);
+    expect(result.stops).toEqual([{ value: 0, color: "red" }, { value: 2, color: "green" }]);
   });
 
   it("groups category values outside the requested limit", () => {
