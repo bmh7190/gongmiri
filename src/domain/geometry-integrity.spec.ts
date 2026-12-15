@@ -33,6 +33,30 @@ async function read(layer: Layer, mode: ParseMode = "full", prj = wgs) {
 }
 
 describe("좌표 및 속성 정합성", () => {
+  it.each(["full", "quick"] as const)("%s에서 삭제된 DBF 행을 건너뛰고 도형과 ID를 유지한다", async mode => {
+    const layer = await createShapefileLayer(points(3));
+    layer.dbf = singleFieldDbf("N", 19, ["10", "9007199254740993", "30"]);
+    new Uint8Array(layer.dbf)[65 + 20] = 0x2a;
+    const data = await read(layer, mode);
+    expect(data).toMatchObject({ totalFeatures: 2, displayedFeatures: 2, coordinateCount: 2 });
+    expect(data.result.columns[0]).toMatchObject({ filled: 2, numericSummary: { mean: 20 } });
+    const { features } = data.collection;
+    expect(features[1].geometry).toMatchObject({ coordinates: [expect.closeTo(127.0002, 7), expect.closeTo(37)] });
+    expect(createCsv(features, ["VALUE"])).toBe("\uFEFFfeature_id,VALUE\r\n1,10\r\n3,30");
+    expect(JSON.parse(createGeoJson(data.collection)).features.map((f: { id: number }) => f.id)).toEqual([1, 3]);
+  });
+
+  it("Quick은 삭제 표시를 제외한 행으로 표본을 채운다", async () => {
+    const layer = await createShapefileLayer(points(25_002));
+    const view = new DataView(layer.dbf);
+    view.setUint8(view.getUint16(8, true) + view.getUint16(10, true), 0x2a);
+    const data = await read(layer, "quick");
+    expect(data.totalFeatures).toBe(25_001);
+    expect(data.displayedFeatures).toBe(25_000);
+    expect(data.collection.features[1]).toMatchObject({ id: 3, properties: { seq: 2 } });
+    expect(data.collection.features.at(-1)).toMatchObject({ id: 25_001, properties: { seq: 25_000 } });
+  });
+
   it("정상 투영식은 경위도로 변환한다 (대조군)", async () => {
     const layer = await createShapefileLayer(points(1, [200000, 600000]));
     const result = await read(layer, "full",

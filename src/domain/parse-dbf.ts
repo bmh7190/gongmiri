@@ -18,6 +18,22 @@ export function readDbfHeader(buffer: ArrayBuffer) {
   return { records, headerBytes, recordBytes };
 }
 
+export function indexDbf(buffer: ArrayBuffer) {
+  const { records, headerBytes, recordBytes } = readDbfHeader(buffer);
+  const bytes = new Uint8Array(buffer);
+  const isDeleted = (row: number) => bytes[headerBytes + row * recordBytes] === 0x2a;
+  // Leave ordinary files on the contiguous path without allocating an index per row.
+  let activeIndices: number[] | undefined;
+  for (let row = 0; row < records; row++) {
+    if (isDeleted(row)) {
+      activeIndices ??= Array.from({ length: row }, (_, i) => i);
+    } else {
+      activeIndices?.push(row);
+    }
+  }
+  return { bytes, records, headerBytes, recordBytes, activeIndices, isDeleted };
+}
+
 function calendarDate(text: string) {
   if (!/^\d{8}$/.test(text) || text === "00000000") return null;
   const date = [text.slice(0, 4), text.slice(4, 6), text.slice(6)].join("-");
@@ -88,33 +104,36 @@ function uniqueFieldNames(names: string[]) {
 }
 
 export function parseDbfProperties(
-  buffer: ArrayBuffer,
+  source: ArrayBuffer | ReturnType<typeof indexDbf>,
   cpg: string | undefined,
   choice: EncodingOption,
   selectedIndices?: readonly number[],
 ): Record<string, unknown>[] {
-  const { records, headerBytes, recordBytes } = readDbfHeader(buffer);
-  if (selectedIndices?.some(row => !Number.isInteger(row) || row < 0 || row >= records)) {
+  const { bytes, records, headerBytes, recordBytes, activeIndices, isDeleted } =
+    source instanceof ArrayBuffer ? indexDbf(source) : source;
+  if (selectedIndices?.some(row => !Number.isInteger(row) || row < 0 || row >= records || isDeleted(row))) {
     throw new Error("invalidDbfRecord");
   }
   const encoding = resolveDbfEncoding(cpg, choice);
   const decoder = new TextDecoder(encoding === "utf-8" ? "utf-8" : "euc-kr");
-  const bytes = new Uint8Array(buffer);
   const read = (start: number, length: number) =>
     decoder.decode(bytes.subarray(start, start + length)).replaceAll("\0", "").trim();
 
   const fields = readFields(bytes, headerBytes, recordBytes, read);
   const names = uniqueFieldNames(fields.map(field => field.name));
   // Keep physical row positions aligned with SHP records, including null shapes.
-  const length = selectedIndices?.length ?? records;
+  const indices = selectedIndices ?? activeIndices;
+  const length = indices?.length ?? records;
   const rows: Record<string, unknown>[] = Array.from({ length }, () => Object.create(null));
   for (const [index, { type, width, offset }] of fields.entries()) {
     const name = names[index];
     const raw = (row: number) => read(headerBytes + row * recordBytes + offset, width);
     const numeric = type === "N" || type === "F" || type === "O";
-    const preserveText = numeric && width >= 16 && hasUnsafeInteger(records, raw);
+    const preserveText = numeric && width >= 16 && hasUnsafeInteger(
+      activeIndices?.length ?? records, row => raw(activeIndices?.[row] ?? row),
+    );
     for (let i = 0; i < rows.length; i++) {
-      const text = raw(selectedIndices?.[i] ?? i);
+      const text = raw(indices?.[i] ?? i);
       rows[i][name] = preserveText ? text || null : decodeValue(type, text);
     }
   }

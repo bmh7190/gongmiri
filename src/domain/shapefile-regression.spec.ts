@@ -230,6 +230,17 @@ describe("여러 레이어와 속성 보존", () => {
 });
 
 describe("도형이 없는 행과 중복 통계값", () => {
+  it.each(["full", "quick"] as const)("%s에서 전체 삭제 레이어 뒤의 Null Shape과 원본 ID를 유지한다", async mode => {
+    const deleted = await makeLayer([127, 38], "deleted");
+    deleted.dbf[new DataView(deleted.dbf.buffer).getUint16(8, true)] = 0x2a;
+    expect((await parse({ deleted }, null, mode)).features).toEqual([]);
+    const data = await parse({ deleted, empty: makeNullShape(first), active: second }, null, mode);
+    expect(data.features).toMatchObject([
+      { id: 2, geometry: null, properties: { OBJECTID: 7 } },
+      { id: 3, geometry: { type: "Point" }, properties: { OBJECTID: 7 } },
+    ]);
+  });
+
   it("Quick에서도 Null Shape의 속성을 유지한다", async () => {
     const data = await parse({ rows: makeNullShape(first) }, null, "quick");
     expect(data.features[0]).toMatchObject({ geometry: null, properties: { OBJECTID: 7 } });
