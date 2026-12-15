@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { waitFor } from "./browser/cdp.mjs";
 
 // Inspect the actual Worker-produced Blob without writing to the user's Downloads folder.
-export async function checkExport(cdp, waitFor) {
+export async function checkExport(cdp) {
   const click = (selector) => cdp.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const visible = (selector) => waitFor(
     () => cdp.evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`),
