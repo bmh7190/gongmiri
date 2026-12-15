@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { initialLayout, resolveLayout, updateLayout } from "./column-layout";
+import { initialLayout, reconcileLayout, resolveLayout, updateLayout } from "./column-layout";
 
 describe("column layout", () => {
   const original = initialLayout(["name", "value", "id"]);
   const left = updateLayout(original, { type: "pin", id: "id", side: "start" });
+
+  it("keeps custom order, pins and hidden columns when fill rates change", () => {
+    const moved = updateLayout(left, { type: "move", from: "value", to: "name" });
+    const saved = updateLayout(moved, { type: "toggle", id: "name" });
+    const restored = reconcileLayout(saved, ["id", "name", "value"]);
+    expect(restored.order).toEqual(["value", "name", "id"]);
+    expect(resolveLayout(restored).visible).toEqual(["id", "value"]);
+    expect(reconcileLayout(undefined, ["id", "name", "value"]).hidden.size).toBe(0);
+  });
+
+  it("prunes missing fields, appends new ones and retains only valid pins", () => {
+    const state = updateLayout(left, { type: "pin", id: "name", side: "end" });
+    const hidden = updateLayout(state, { type: "toggle", id: "value" });
+    const current = reconcileLayout(hidden, ["new", "name"]);
+    expect(current).toEqual({ order: ["name", "new"], start: [], end: ["name"], hidden: new Set() });
+    expect(resolveLayout(current).visible).toEqual(["new", "name"]);
+  });
 
   it("retains the pinned side when a hidden column is restored", () => {
     const hidden = updateLayout(left, { type: "toggle", id: "id" });

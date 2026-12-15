@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { messages } from "../../locales/messages";
 import type { ColumnStat, FeatureCollectionGeometry } from "../../domain/types";
 import AttributeTable from "./AttributeTable";
+import { useTableState } from "./use-table-state";
 
 const collection: FeatureCollectionGeometry = {
   type: "FeatureCollection",
@@ -30,6 +31,13 @@ const columns: ColumnStat[] = ["name", "score"].map((name) => ({
   numericSummary: null,
 }));
 
+function TestTable({ data }: { data: FeatureCollectionGeometry }) {
+  const table = useTableState(columns, data);
+  return (
+    <AttributeTable collection={data} table={table} selectedId={null} onSelect={() => {}} onExport={() => {}} />
+  );
+}
+
 describe("AttributeTable", () => {
   it("renders the data grid column controls without exploration filters", async () => {
     const i18n = createInstance();
@@ -43,13 +51,7 @@ describe("AttributeTable", () => {
 
     const html = renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>
-        <AttributeTable
-          collection={collection}
-          columns={columns}
-          selectedId={null}
-          onSelect={() => {}}
-          onExport={() => {}}
-        />
+        <TestTable data={collection} />
       </I18nextProvider>,
     );
 
@@ -104,12 +106,7 @@ describe("AttributeTable", () => {
 
     const html = renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>
-        <AttributeTable
-          collection={largeCollection}
-          columns={columns}
-          selectedId={null}
-          onSelect={() => {}}
-        />
+        <TestTable data={largeCollection} />
       </I18nextProvider>,
     );
 

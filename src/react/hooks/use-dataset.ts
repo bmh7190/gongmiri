@@ -4,7 +4,7 @@ import type { ParsedDataset, ZipInspection } from "../../domain/types";
 import type { InvalidZipIssue } from "../../features/invalid-zip/InvalidZipDialog";
 import { parseInWorker } from "./parser-client";
 
-type Source = { inspection: ZipInspection; input: ParseInput };
+type Source = { fileId: number; inspection: ZipInspection; input: ParseInput };
 type DatasetState =
   | { phase: "empty" | "reading" }
   | { phase: "invalid"; issue: InvalidZipIssue }
@@ -15,6 +15,7 @@ type DatasetState =
 
 export function useDataset() {
   const [state, setState] = useState<DatasetState>({ phase: "empty" });
+  const fileId = useRef(0);
   const current = useRef<AbortController | null>(null);
   const source = "source" in state ? state.source : undefined;
 
@@ -71,7 +72,7 @@ export function useDataset() {
         buffer, fileName: file.name, fileBytes: file.size,
         encoding: "auto", srid: null, mode: "full", allowAutoQuick: true,
       };
-      void run({ inspection, input });
+      void run({ fileId: ++fileId.current, inspection, input });
     } catch {
       if (!signal.aborted) setState({ phase: "error", errorKey: "error.zipReadFailed" });
     }
@@ -82,7 +83,7 @@ export function useDataset() {
     if (change.mode === source.input.mode && !source.input.allowAutoQuick) return;
     const input = { ...source.input, ...change };
     if (change.mode) input.allowAutoQuick = false;
-    void run({ inspection: source.inspection, input });
+    void run({ ...source, input });
   }
 
   function cancel() {

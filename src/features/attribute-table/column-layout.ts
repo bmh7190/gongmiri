@@ -18,6 +18,22 @@ export function initialLayout(order: string[]): ColumnLayout {
   return { order, hidden: new Set(), start: [], end: [] };
 }
 
+// Column order from the parser can change with fill rates between Quick and Full.
+export function reconcileLayout(saved: ColumnLayout | undefined, columns: string[]): ColumnLayout {
+  if (!saved) return initialLayout(columns);
+  const available = new Set(columns);
+  const keep = (id: string) => available.has(id);
+  const known = new Set(saved.order);
+  const added = columns.filter(id => !known.has(id));
+  if (!added.length && saved.order.length === columns.length) return saved;
+  return {
+    order: [...saved.order.filter(keep), ...added],
+    hidden: new Set([...saved.hidden].filter(keep)),
+    start: saved.start.filter(keep),
+    end: saved.end.filter(keep),
+  };
+}
+
 function move(ids: string[], from: string, to: string) {
   const before = ids.indexOf(from);
   const after = ids.indexOf(to);

@@ -94,7 +94,12 @@ export default function App() {
             </div>
           )}
           {source && (
-            <ResultPanels dataset={dataset} inspection={source.inspection} srid={source.input.srid} />
+            <ResultPanels
+              key={source.fileId}
+              dataset={dataset}
+              inspection={source.inspection}
+              srid={source.input.srid}
+            />
           )}
         </div>
       </section>

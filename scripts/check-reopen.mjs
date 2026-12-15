@@ -39,12 +39,61 @@ export async function checkReopen(cdp, waitFor, fixturePath) {
   };
   const ready = ".react-table__grid";
   const quick = ".dataset-controls__mode button:first-of-type.is-active:not(:disabled)";
-  await cdp.evaluate("document.querySelector('.dataset-controls__mode button:first-of-type').click()");
+  const full = ".dataset-controls__mode button:last-of-type.is-active:not(:disabled)";
+  const click = selector => cdp.evaluate('document.querySelector(' + JSON.stringify(selector) + ').click()');
+  const tableState = () => cdp.evaluate(`(() => {
+    const items = [...document.querySelectorAll('.react-table__column-option')];
+    const name = item => item.querySelector('label span').textContent;
+    const sorted = document.querySelector('[role="columnheader"][aria-sort]');
+    return {
+      hidden: items.filter(item => !item.querySelector('input').checked).map(name),
+      pinned: items.filter(item => item.querySelector('.react-table__pin-actions .is-active')).map(name),
+      sort: sorted?.getAttribute('aria-sort') ?? null,
+    };
+  })()`);
+  const initial = await tableState();
+  await waitForSelector('[role="columnheader"][aria-colindex="2"]');
+  await click('[role="columnheader"][aria-colindex="2"]');
+  await waitForSelector('[role="columnheader"][aria-sort="ascending"]');
+  await click(".react-table__column-manager summary");
+  await click(".react-table__column-option:nth-child(2) input");
+  await click(".react-table__column-option:nth-child(3) .react-table__pin-actions button:first-child");
+  await click(".react-table__column-manager summary");
+  const changed = await tableState();
+  assert.deepEqual(changed, { hidden: ["group"], pinned: ["score"], sort: "ascending" });
+  await click(".dataset-controls__mode button:first-of-type");
   await waitForSelector(quick);
+  await waitForSelector(ready);
+  assert.deepEqual(await tableState(), changed, "Quick should retain table preferences");
+  await click(".react-table__export-button");
+  await waitForSelector(".react-export-dialog[open]");
+  const selected = await cdp.evaluate(`[...document.querySelectorAll('.react-export-dialog__field-list input:checked')]
+    .map(input => input.nextElementSibling.textContent)`);
+  assert.equal(selected[0], "score");
+  assert.ok(!selected.includes("group"));
+  await click(".react-export-dialog__close");
   await openPicker();
   await cdp.evaluate("document.querySelector('#zip-file').dispatchEvent(new Event('cancel'))");
   await waitForSelector(ready);
   await waitForSelector(quick);
+  assert.deepEqual(await tableState(), changed, "Cancel should retain table preferences");
+
+  await click(".dataset-controls__mode button:last-of-type");
+  await waitForSelector(full);
+  await waitForSelector(ready);
+  assert.deepEqual(await tableState(), changed, "Full should retain table preferences");
+
+  for (const [index, value] of [[0, "utf-8"], [1, "4326"]]) {
+    await cdp.evaluate(`(() => {
+      const control = document.querySelectorAll(".dataset-controls select")[${index}];
+      control.value = ${JSON.stringify(value)};
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await waitForSelector(full);
+    await waitForSelector(ready);
+    assert.equal(await cdp.evaluate(`document.querySelectorAll(".dataset-controls select")[${index}].value`), value);
+    assert.deepEqual(await tableState(), changed, "Settings should retain table preferences");
+  }
 
   await openPicker();
   await chooseFile(brokenPath);
@@ -54,8 +103,9 @@ export async function checkReopen(cdp, waitFor, fixturePath) {
   await openPicker();
   await chooseFile(fixturePath);
   await waitForSelector(ready);
-  await waitForSelector(".dataset-controls__mode button:last-of-type.is-active:not(:disabled)");
+  await waitForSelector(full);
   assert.ok(await cdp.evaluate("document.querySelector('.dataset-summary__file').innerText.includes('browser-fixture.zip')"));
   assert.ok(await cdp.evaluate("document.querySelector('.react-app').scrollWidth <= document.querySelector('.react-app').clientWidth"));
-  console.log("Reopen, cancel and unreadable PRJ recovery checks passed.");
+  assert.deepEqual(await tableState(), initial, "Reopening a ZIP should reset table preferences");
+  console.log("Table preferences, reopen, cancel and unreadable PRJ recovery checks passed.");
 }

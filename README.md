@@ -48,7 +48,7 @@ Chrome for Testing의 실행 파일 경로를 환경 변수 `CHROME_BIN`에 지�
 
 | 명령 | 검사 내용 |
 | --- | --- |
-| `npm run verify:reopen` | 다른 ZIP 열기, 선택 취소 및 좌표계 대기 중 파일 교체 |
+| `npm run verify:reopen` | 재분석 시 열 배치·정렬 유지, 파일 교체와 선택 취소 |
 | `npm run verify:export` | Full CSV와 Quick GeoJSON의 파일명, 원본 속성, 행 키, 좌표 |
 | `npm run verify:popup-scroll` | 긴 표와 짧은 표의 정렬, 선택, 스크롤 |
 | `npm run verify:invalid-zip-dialog` | 필수 파일 누락 안내와 파일 다시 선택 |
@@ -106,6 +106,7 @@ Chrome for Testing의 실행 파일 경로를 환경 변수 `CHROME_BIN`에 지�
 - 대용량 대응 가상 스크롤 테이블
 - 컬럼 채움률·빈 값·고유값 요약
 - 정렬, 컬럼 표시·고정·순서 변경과 지도 동기 하이라이트
+- 같은 ZIP의 모드·인코딩·좌표계를 바꾸면 이름이 같은 컬럼의 숨김·고정·순서와 정렬을 유지합니다. 파일을 새로 열면 초기화합니다.
 
 <table width="100%">
   <tr>

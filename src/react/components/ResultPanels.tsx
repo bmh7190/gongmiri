@@ -4,6 +4,7 @@ import type { FeatureId, ParsedDataset, SridCode, ZipInspection } from "../../do
 import { createFeatureLookup } from "../../domain/feature-collection";
 import { exportProjection } from "../../domain/srid";
 import AttributeTable from "../../features/attribute-table/AttributeTable";
+import { useTableState } from "../../features/attribute-table/use-table-state";
 import ExportDialog from "../../features/export/ExportDialog";
 import VisualizationControls from "../../features/visualization/VisualizationControls";
 import { useVisualization } from "../hooks/use-visualization";
@@ -26,6 +27,7 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
   const [exportFields, setExportFields] = useState<string[] | null>(null);
   const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
   const { visualization, hasPoints, update } = useVisualization(dataset);
+  const table = useTableState(dataset?.result.columns, dataset?.collection);
   const lookup = useMemo(() => dataset && createFeatureLookup(dataset.collection), [dataset]);
 
   const handleOpenExport = useCallback((trigger: HTMLButtonElement, fields: string[]) => {
@@ -101,7 +103,7 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
         >
           <AttributeTable
             collection={collection}
-            columns={result.columns}
+            table={table}
             selectedId={selectedId}
             onSelect={setSelected}
             onExport={handleOpenExport}
