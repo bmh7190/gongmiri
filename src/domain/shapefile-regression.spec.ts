@@ -128,6 +128,29 @@ describe("좌표계 기준점", () => {
 });
 
 describe("여러 레이어와 속성 보존", () => {
+  it("macOS 부가 파일이 있어도 실제 레이어의 좌표계와 파싱 결과를 유지한다", async () => {
+    const clean = { "중첩/roads": first };
+    const appleDouble = Uint8Array.of(0x00, 0x05, 0x16, 0x07, 0, 2, 0, 0);
+    const metadata = { shp: appleDouble, shx: appleDouble, dbf: appleDouble, prj: appleDouble };
+    const layers = {
+      "__MACOSX/중첩/._roads": metadata,
+      "backup\\__MACOSX\\._other": metadata,
+      "중첩/._roads": metadata,
+      ...clean,
+    };
+    expect.soft(await inspectZipEntries(await archive(layers))).toEqual(await inspectZipEntries(await archive(clean)));
+    for (const mode of ["full", "quick"] as const) {
+      expect(await parse(layers, null, mode)).toEqual(await parse(clean, null, mode));
+    }
+  });
+
+  it("부가 파일과 비슷한 이름의 실제 레이어를 유지하고 손상된 SHX도 검사한다", async () => {
+    const layers = { "__MACOSX_data/._real": first, "data/road._backup": second };
+    expect((await parse(layers)).features).toHaveLength(2);
+    const broken = { ...first, shx: first.shx.slice(0, 12) };
+    await expect(parse({ "data/._real": broken })).rejects.toThrow("invalidIndex");
+  });
+
   it("서로 다른 디렉터리의 동명 레이어를 모두 보존한다", async () => {
     const layers = { "a/roads": first, "b/roads": second };
     const inspection = await inspectZipEntries(await archive(layers));

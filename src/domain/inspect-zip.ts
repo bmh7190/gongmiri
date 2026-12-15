@@ -29,7 +29,7 @@ export const parseEncodingLabel = (
 };
 
 export async function inspectZipEntries(buffer: ArrayBuffer): Promise<ZipInspection> {
-  const entries = indexZip(buffer);
+  const entries = await indexZip(buffer);
   const complete = entries.filter(isCompleteLayer);
   const projections = new Map<string, string>();
   const unresolvedLayers: string[] = [];
