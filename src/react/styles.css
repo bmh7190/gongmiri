@@ -93,6 +93,32 @@ button, select, input { accent-color: var(--color-primary); }
   align-items: end;
   gap: 20px;
 }
+.react-header__identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.react-open-zip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.react-open-zip:hover {
+  color: var(--color-primary);
+  border-color: currentColor;
+  background: var(--color-primary-soft);
+}
 .react-header h1 { margin: 4px 0 0; font-size: clamp(24px, 3vw, 34px); }
 .react-header__actions {
   display: flex;
@@ -187,9 +213,9 @@ button, select, input { accent-color: var(--color-primary); }
   border-color: var(--color-primary);
   background: var(--color-primary-soft);
 }
-.react-drop-zone:focus-within { box-shadow: var(--focus-ring), var(--shadow-card); }
+.react-zip-input:focus-visible + .react-drop-zone { box-shadow: var(--focus-ring), var(--shadow-card); }
 .react-drop-zone.is-loading { cursor: progress; opacity: .72; }
-.react-drop-zone input {
+.react-zip-input {
   position: absolute;
   width: 1px;
   height: 1px;

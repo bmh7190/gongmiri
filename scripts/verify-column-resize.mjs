@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import shpwrite from "@mapbox/shp-write";
 import JSZip from "jszip";
+import { checkReopen } from "./check-reopen.mjs";
 import { checkExport } from "./check-export.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -16,6 +17,7 @@ const distDir = path.join(projectDir, "dist");
 const temporaryDir = await mkdtemp(path.join(tmpdir(), "gongmiri-column-resize-"));
 const fixturePath = path.join(temporaryDir, "browser-fixture.zip");
 const useActionPopup = process.argv.includes("--popup");
+const useReopen = process.argv.includes("--reopen");
 const useExport = process.argv.includes("--export");
 const useShortTable = process.argv.includes("--short-table");
 const useInvalidZip = process.argv.includes("--invalid-zip");
@@ -485,6 +487,10 @@ try {
     "Attribute table render",
   );
 
+  if (useReopen) {
+    await checkReopen(cdp, waitFor, fixturePath);
+    break verification;
+  }
   if (useExport) {
     await checkExport(cdp, waitFor);
     break verification;

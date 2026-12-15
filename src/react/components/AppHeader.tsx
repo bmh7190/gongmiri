@@ -16,10 +16,11 @@ const getInitialTheme = (): AppTheme => {
 
 type HeaderProps = {
   children: ReactNode;
+  onOpenFile?: () => void;
   downloadDetection: DownloadDetectionController;
 };
 
-export default function AppHeader({ children, downloadDetection }: HeaderProps) {
+export default function AppHeader({ children, downloadDetection, onOpenFile }: HeaderProps) {
   const { t, i18n } = useTranslation();
   const [theme, setTheme] = useState<AppTheme>(getInitialTheme);
 
@@ -32,11 +33,22 @@ export default function AppHeader({ children, downloadDetection }: HeaderProps) 
     <header
       className={`react-header${children ? " has-dataset-controls" : ""}`}
     >
-      <div>
-        <p className="react-eyebrow">
-          {t("app.name")} · {t("app.tagline")}
-        </p>
-        <h1>{t("app.title")}</h1>
+      <div className="react-header__identity">
+        <div>
+          <p className="react-eyebrow">
+            {t("app.name")} · {t("app.tagline")}
+          </p>
+          <h1>{t("app.title")}</h1>
+        </div>
+        {onOpenFile && (
+          <button type="button" className="react-open-zip" onClick={onOpenFile}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 18V5h7l2 2h8v3M3 19l3-8h16l-3 8H3Z" />
+            </svg>
+            {t("app.analyzeAnother")}
+          </button>
+        )}
       </div>
       <div className="react-header__actions">
         {children}

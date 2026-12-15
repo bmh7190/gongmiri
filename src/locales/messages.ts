@@ -7,7 +7,7 @@ export const messages = {
       language: "언어",
       switchToDark: "다크 모드로 전환",
       switchToLight: "라이트 모드로 전환",
-      analyzeAnother: "새 ZIP 분석하기",
+      analyzeAnother: "다른 ZIP 열기",
     },
     upload: {
       analyzing: "분석 중…",
@@ -256,7 +256,7 @@ export const messages = {
       language: "Language",
       switchToDark: "Switch to dark mode",
       switchToLight: "Switch to light mode",
-      analyzeAnother: "Analyze another ZIP",
+      analyzeAnother: "Open another ZIP",
     },
     upload: {
       analyzing: "Analyzing…",
