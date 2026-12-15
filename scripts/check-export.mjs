@@ -45,6 +45,7 @@ export async function checkExport(cdp, waitFor) {
   const { features } = JSON.parse(geo.text);
   assert.deepEqual(features.map((feature) => feature.id), [1, 2, 3]);
   assert.deepEqual(features.map((feature) => feature.properties.id), ["A", "B", "C"]);
-  assert.deepEqual(features[0].geometry.coordinates, [126.8, 37.3]);
+  const [lon, lat] = features[0].geometry.coordinates;
+  assert.ok(Math.abs(lon - 126.800001) < 1e-10 && Math.abs(lat - 37.3) < 1e-10);
   console.log("Full CSV and Quick GeoJSON export regression checks passed.");
 }

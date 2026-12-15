@@ -4,6 +4,7 @@ import type {
   ParseRequest,
   ParserWorkerMessage,
 } from "../../domain/parser-protocol";
+import { ParserFailure } from "../../domain/parser-protocol";
 import type { ParsedDataset } from "../../domain/types";
 
 let nextJobId = 0;
@@ -40,7 +41,7 @@ export function parseInWorker(
       if (data.status === "progress") {
         onProgress(data);
       } else if (data.status === "error") {
-        fail(new Error(data.code));
+        fail(new ParserFailure(data.code, data.layer));
       } else {
         cleanup();
         resolve(data.dataset);

@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
-import { parseArchive, ParserFailure } from "../domain/parse-archive";
-import type { ParseRequest, ParserWorkerMessage } from "../domain/parser-protocol";
+import { parseArchive } from "../domain/parse-archive";
+import { ParserFailure, type ParseRequest, type ParserWorkerMessage } from "../domain/parser-protocol";
 import { logWarn } from "../shared/logger";
 
 function send(message: ParserWorkerMessage) {
@@ -18,6 +18,6 @@ self.addEventListener("message", async ({ data }: MessageEvent<ParseRequest>) =>
   } catch (error) {
     const code = error instanceof ParserFailure ? error.code : "parseFailed";
     logWarn("[worker] parse failure", { id, code, error });
-    send({ id, status: "error", code });
+    send({ id, status: "error", code, layer: error instanceof ParserFailure ? error.layer : undefined });
   }
 });

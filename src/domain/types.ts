@@ -73,6 +73,7 @@ export type ZipInspection = {
   hasCpg: boolean;
   hasPrj: boolean;
   mixedProjections: boolean;
+  unresolvedLayers: string[];
   detectedEncoding?: TextEncoding;
   detectedSridCode?: SridCode;
   prjText?: string;

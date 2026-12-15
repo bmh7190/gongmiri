@@ -1,21 +1,13 @@
 import { indexZip, isCompleteLayer, readBuffer, readText } from "./zip-layers";
-import { getSridOption, projectionFromPrj } from "./srid";
+import { getSridOption, projectionFromPrj, usablePrj } from "./srid";
+import { visitGeometry } from "./feature-collection";
 import { parseShapefileGeometries } from "./parse-shapefile";
 import { parseDbfProperties, readDbfHeader } from "./parse-dbf";
 import { prepareParsedDataset, shouldUseQuickMode } from "./prepare-dataset";
 import { QUICK_PREVIEW_LIMIT } from "./quick-preview";
 import { allocateSamples, inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
-import type { ParseErrorCode, ParseInput, ParseProgress } from "./parser-protocol";
+import { ParserFailure, type ParseInput, type ParseProgress } from "./parser-protocol";
 import type { FeatureCollectionGeometry, ParsedDataset } from "./types";
-
-export class ParserFailure extends Error {
-  readonly code: ParseErrorCode;
-
-  constructor(code: ParseErrorCode) {
-    super(code);
-    this.code = code;
-  }
-}
 
 async function readLayers(buffer: ArrayBuffer) {
   const layers = [];
@@ -23,13 +15,14 @@ async function readLayers(buffer: ArrayBuffer) {
     const shp = await readBuffer(entry.shp);
     const shx = await readBuffer(entry.shx);
     const dbf = await readBuffer(entry.dbf);
-    const scale = inspectShapefileScale(shp, shx);
+    const scale = inspectShapefileScale(shp, shx, entry.path);
     if (readDbfHeader(dbf).records !== scale.records) {
       throw new ParserFailure("parseFailed");
     }
     layers.push({
       shp, shx, dbf, scale,
-      prj: await readText(entry.prj),
+      path: entry.path,
+      prj: usablePrj(await readText(entry.prj)),
       cpg: await readText(entry.cpg),
     });
   }
@@ -69,7 +62,7 @@ export async function parseArchive(
     // With a partial set of PRJs, the selection only supplies the missing projections.
     const fileProjection = layer.prj && projectionFromPrj(layer.prj);
     const projection = hasMissingPrj ? fileProjection ?? manual : manual ?? fileProjection;
-    if (!projection) throw new ParserFailure("parseFailed");
+    if (!projection) throw new ParserFailure("invalidCoordinates", layer.path);
 
     const { records } = layer.scale;
     const target = targets?.[index] ?? records;
@@ -89,8 +82,15 @@ export async function parseArchive(
       throw new ParserFailure("parseFailed");
     }
 
+    function checkCoordinates([lon, lat]: number[]) {
+      if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lon) > 180 || Math.abs(lat) > 90) {
+        throw new ParserFailure("invalidCoordinates", layer.path);
+      }
+    }
+
     // Vector tiles require numeric IDs. Preserve original row offsets across Quick and Full.
     geometries.forEach((geometry, row) => {
+      if (geometry) visitGeometry(geometry, checkCoordinates);
       collection.features.push({
         type: "Feature",
         id: recordOffset + (sample?.selectedIndices[row] ?? row) + 1,

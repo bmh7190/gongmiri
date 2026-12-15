@@ -26,7 +26,18 @@ export type ParseSuccess = {
   dataset: ParsedDataset;
 };
 
-export type ParseErrorCode = "noShpLayer" | "parseFailed";
+export type ParseErrorCode = "noShpLayer" | "parseFailed" | "invalidIndex" | "invalidCoordinates";
+
+export class ParserFailure extends Error {
+  readonly code: ParseErrorCode;
+  readonly layer?: string;
+
+  constructor(code: ParseErrorCode, layer?: string) {
+    super(code);
+    this.code = code;
+    this.layer = layer;
+  }
+}
 
 export type ParseProgressCode =
   | "unzipping"
@@ -42,6 +53,7 @@ export type ParseError = {
   id: number;
   status: "error";
   code: ParseErrorCode;
+  layer?: string;
 };
 
 export type ParseProgressMessage = {
