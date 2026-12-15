@@ -41,11 +41,30 @@ function calendarDate(text: string) {
   return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) ? date : null;
 }
 
-// Check the original column: the unsafe integer may be outside the Quick sample.
-function hasUnsafeInteger(records: number, raw: (row: number) => string): boolean {
+// Compare decimal digits and their position without rounding the source through Number.
+// Padding and exponent notation alone do not change the value (e.g. 0.00000010 and 1e-7).
+function decimalKey(text: string) {
+  const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(text);
+  if (!match) return undefined;
+  const [, sign, whole, fraction = "", exponent = "0"] = match;
+  const digits = (whole + fraction).replace(/^0+/, "");
+  if (!digits) return "0";
+  const position = digits.length - fraction.length + Number(exponent);
+  return (sign === "-" ? "-" : "") + digits.replace(/0+$/, "") + "e" + position;
+}
+
+// Scan every active record, including those outside the Quick sample.
+function needsNumericText(records: number, raw: (row: number) => string): boolean {
   for (let row = 0; row < records; row++) {
     const text = raw(row);
-    if (/^[+-]?\d{16,}$/.test(text) && !Number.isSafeInteger(Number(text))) return true;
+    if (text.length < 16) continue;
+    const value = Number(text);
+    if (!Number.isFinite(value)) continue;
+    if (Number.isInteger(value) && !Number.isSafeInteger(value)) return true;
+    const result = String(value);
+    if (text === result) continue;
+    const source = decimalKey(text);
+    if (source !== undefined && source !== decimalKey(result)) return true;
   }
   return false;
 }
@@ -129,7 +148,7 @@ export function parseDbfProperties(
     const name = names[index];
     const raw = (row: number) => read(headerBytes + row * recordBytes + offset, width);
     const numeric = type === "N" || type === "F" || type === "O";
-    const preserveText = numeric && width >= 16 && hasUnsafeInteger(
+    const preserveText = numeric && width >= 16 && needsNumericText(
       activeIndices?.length ?? records, row => raw(activeIndices?.[row] ?? row),
     );
     for (let i = 0; i < rows.length; i++) {

@@ -89,6 +89,27 @@ describe("DBF field values", () => {
     expect(sample("9007199254740991")).toEqual([-7.5, 42]);
   });
 
+  it.each([
+    ["123456789012345.01", "123456789012345.02"],
+    ["9007199254740992.00", "9007199254740993.00"],
+    ["-123456789012345.01", "-123456789012345.02"],
+  ])("keeps distinct fixed-point values %s and %s through export", (first, second) => {
+    const data = parse("N", 19, [first, second, "42.25", ""]);
+    expect(summarizeCollection(data, "test").columns[0]).toMatchObject({ uniqueCount: 3, empty: 1 });
+    expect(createCsv(data.features, ["VALUE"]).split("\r\n").slice(1))
+      .toEqual(["0," + first, "1," + second, "2,42.25", "3,"]);
+    const output = JSON.parse(createGeoJson(data));
+    expect(output.features[0].properties.VALUE).toBe(first);
+    expect(output.features[1].properties.VALUE).toBe(second);
+    expect(output.features[3].properties.VALUE).toBeNull();
+  });
+
+  it("keeps safe decimals numeric regardless of padding and exponent formatting", () => {
+    const data = parse("N", 19, ["+000000000042.2500", "-0.00000001000000", "0.10", "9007199254740991.00", ""]);
+    expect(data.features.map(f => f.properties?.VALUE)).toEqual([42.25, -1e-8, 0.1, Number.MAX_SAFE_INTEGER, null]);
+    expect(summarizeCollection(data, "test").columns[0].dataType).toBe("number");
+  });
+
   it("rejects sample indices outside the DBF", () => {
     const dbf = singleFieldDbf("N", 10, ["34"]);
     expect(() => parseDbfProperties(dbf, undefined, "auto", [1])).toThrow("invalidDbfRecord");

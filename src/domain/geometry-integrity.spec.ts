@@ -182,14 +182,18 @@ describe("좌표 및 속성 정합성", () => {
     }
   });
 
-  it("Quick 표본 밖의 긴 정수도 같은 열의 원본 자릿수 보존에 반영한다", async () => {
+  it.each([
+    ["0000000000000000042", "1111010100100010002", 0],
+    ["0000000000000042.25", "123456789012345.01", 2],
+  ] as const)("Quick 표본 밖의 고정밀 수치도 열 전체의 원문 보존에 반영한다 (%s)", async (first, last, decimals) => {
     const count = 25_001;
     const layer = await createShapefileLayer(points(count));
     const values = Array<string>(count).fill("42");
-    values[0] = "0000000000000000042";
+    values[0] = first;
     values[1] = "";
-    values[count - 1] = "1111010100100010002";
+    values[count - 1] = last;
     layer.dbf = singleFieldDbf("N", 19, values);
+    new Uint8Array(layer.dbf)[49] = decimals;
 
     const full = await read(layer);
     const quick = await read(layer, "quick");
