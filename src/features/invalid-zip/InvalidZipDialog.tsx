@@ -1,6 +1,6 @@
-import { useEffect, useRef, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { ZipLayerStatus } from "../../domain/types";
+import ModalDialog from "../../shared/ModalDialog";
 import "./invalid-zip-dialog.css";
 
 export type InvalidZipIssue = {
@@ -20,33 +20,13 @@ export default function InvalidZipDialog({
   onChooseAnother,
 }: InvalidZipDialogProps) {
   const { t } = useTranslation();
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
-    return () => {
-      if (dialog.open) dialog.close();
-    };
-  }, []);
-
-  const handleBackdropMouseDown = (event: MouseEvent<HTMLDialogElement>) => {
-    if (event.target === event.currentTarget) onClose();
-  };
 
   return (
-    <dialog
-      ref={dialogRef}
+    <ModalDialog
       className="react-invalid-zip-dialog"
       aria-labelledby="invalid-zip-dialog-title"
       aria-describedby="invalid-zip-dialog-description"
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onMouseDown={handleBackdropMouseDown}
+      onDismiss={onClose}
     >
       <div className="react-invalid-zip-dialog__shell">
         <div className="react-invalid-zip-dialog__icon" aria-hidden="true">
@@ -102,6 +82,6 @@ export default function InvalidZipDialog({
           </button>
         </footer>
       </div>
-    </dialog>
+    </ModalDialog>
   );
 }

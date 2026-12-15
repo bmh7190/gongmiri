@@ -1,17 +1,14 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-} from "react";
+import { useReducer, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   FeatureCollectionGeometry,
   ParseMode,
 } from "../../domain/types";
 import { csvPayload, type ExportFormat } from "../../domain/export-protocol";
+import ModalDialog from "../../shared/ModalDialog";
+import { downloadExport, exportFileName } from "./download-export";
+import ExportFieldPicker from "./ExportFieldPicker";
+import { initialSelection, updateSelection } from "./field-selection";
 import { useExportWorker } from "./use-export-worker";
 import "./export-dialog.css";
 
@@ -27,15 +24,6 @@ type ExportDialogProps = {
   initialFormat?: ExportFormat;
 };
 
-const downloadBytes = (content: ArrayBuffer, fileName: string, mime: string) => {
-  const url = URL.createObjectURL(new Blob([content], { type: mime }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 0);
-};
-
 export default function ExportDialog({
   collection,
   fileName,
@@ -48,104 +36,42 @@ export default function ExportDialog({
   initialFormat = "csv",
 }: ExportDialogProps) {
   const { t, i18n } = useTranslation();
-  const dialogRef = useRef<HTMLDialogElement | null>(null);
   const { exportData, isExporting, cancelExport } = useExportWorker();
   const [format, setFormat] = useState<ExportFormat>(initialFormat);
   const [coordinateTarget, setCoordinateTarget] = useState<"wgs84" | "source">("wgs84");
-  const [fieldQuery, setFieldQuery] = useState("");
   const [exportError, setExportError] = useState(false);
-  const orderedFields = useMemo(() => {
-    const available = new Set(allFields);
-    const preferred = defaultFields.filter((field) => available.has(field));
-    const preferredSet = new Set(preferred);
-    return [
-      ...preferred,
-      ...allFields.filter((field) => !preferredSet.has(field)).sort(),
-    ];
-  }, [allFields, defaultFields]);
-  const [selectedFields, setSelectedFields] = useState(() =>
-    defaultFields.filter((field) => allFields.includes(field)),
-  );
-  const visibleFieldOptions = useMemo(() => {
-    const normalized = fieldQuery.trim().toLocaleLowerCase(i18n.language);
-    if (!normalized) return orderedFields;
-    return orderedFields.filter((field) =>
-      field.toLocaleLowerCase(i18n.language).includes(normalized)
-    );
-  }, [fieldQuery, i18n.language, orderedFields]);
-  const baseName = fileName.replace(/\.zip$/i, "") || "gongmiri";
-  const outputFileName = `${baseName}-${parseMode === "quick" ? "sample" : "all"}.${format}`;
-  const disabled = collection.features.length === 0 || selectedFields.length === 0;
+  const [fields, dispatch] = useReducer(updateSelection, { allFields, defaultFields }, initialSelection);
+  const outputFileName = exportFileName(fileName, parseMode, format);
+  const disabled = collection.features.length === 0 || fields.selected.length === 0;
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
-    return () => {
-      if (dialog.open) dialog.close();
-    };
-  }, []);
-
-  const requestClose = useCallback(() => {
-    if (isExporting) cancelExport();
+  function requestClose() {
+    cancelExport();
     onClose();
-  }, [cancelExport, isExporting, onClose]);
+  }
 
-  useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      requestClose();
-    };
-    window.addEventListener("keydown", handleEscape, true);
-    return () => window.removeEventListener("keydown", handleEscape, true);
-  }, [requestClose]);
-
-  const handleBackdropMouseDown = (event: MouseEvent<HTMLDialogElement>) => {
-    if (event.target === event.currentTarget) requestClose();
-  };
-
-  const saveExport = async () => {
+  async function saveExport() {
     setExportError(false);
     try {
       const buffer = await exportData(format === "csv"
-        ? csvPayload(collection, selectedFields)
+        ? csvPayload(collection, fields.selected)
         : {
-            format, collection, fields: selectedFields,
+            format, collection, fields: fields.selected,
             targetProjection: coordinateTarget === "source" ? sourceProjection : null,
           });
-      downloadBytes(
-        buffer,
-        outputFileName,
-        format === "geojson"
-          ? "application/geo+json;charset=utf-8"
-          : "text/csv;charset=utf-8",
-      );
+      downloadExport(buffer, outputFileName, format);
       onClose();
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") return;
       setExportError(true);
     }
-  };
-
-  const toggleField = (field: string, checked: boolean) => {
-    setSelectedFields((current) => checked
-      ? orderedFields.filter((item) => item === field || current.includes(item))
-      : current.filter((item) => item !== field));
-  };
+  }
 
   return (
-    <dialog
+    <ModalDialog
       id="export-dialog"
-      ref={dialogRef}
       className="react-export-dialog"
       aria-labelledby="export-dialog-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        requestClose();
-      }}
-      onMouseDown={handleBackdropMouseDown}
+      onDismiss={requestClose}
     >
       <div className="react-export-dialog__shell">
         <header className="react-export-dialog__header">
@@ -164,7 +90,7 @@ export default function ExportDialog({
         </header>
 
         <div className="react-export-dialog__body">
-          <div className="react-export-dialog__format" role="group" aria-label={t("export.format") }>
+          <div className="react-export-dialog__format" role="group" aria-label={t("export.format")}>
             {(["csv", "geojson"] as const).map((nextFormat) => (
               <button
                 key={nextFormat}
@@ -202,47 +128,12 @@ export default function ExportDialog({
             </div>
           )}
 
-          <section className="react-export-dialog__fields" aria-labelledby="export-fields-title">
-            <div className="react-export-dialog__fields-header">
-              <div>
-                <strong id="export-fields-title">{t("export.fieldsTitle")}</strong>
-                <span>{t("export.fields", { selected: selectedFields.length, total: allFields.length })}</span>
-              </div>
-              <div>
-                <button type="button" onClick={() => setSelectedFields(orderedFields)}>
-                  {t("export.selectAllFields")}
-                </button>
-                <button type="button" onClick={() => setSelectedFields([])}>
-                  {t("export.clearFields")}
-                </button>
-              </div>
-            </div>
-            <input
-              type="search"
-              value={fieldQuery}
-              aria-label={t("export.searchFields")}
-              placeholder={t("export.searchFieldsPlaceholder")}
-              onChange={(event) => setFieldQuery(event.target.value)}
-            />
-            <div className="react-export-dialog__field-list">
-              {visibleFieldOptions.map((field) => (
-                <label key={field}>
-                  <input
-                    type="checkbox"
-                    checked={selectedFields.includes(field)}
-                    onChange={(event) => toggleField(field, event.target.checked)}
-                  />
-                  <span title={field}>{field}</span>
-                </label>
-              ))}
-              {visibleFieldOptions.length === 0 && <p>{t("export.noMatchingFields")}</p>}
-            </div>
-          </section>
+          <ExportFieldPicker fields={fields} dispatch={dispatch} />
 
           {parseMode === "quick" && (
             <p className="react-export-dialog__warning">{t("export.quickWarning")}</p>
           )}
-          {selectedFields.length === 0 && (
+          {fields.selected.length === 0 && (
             <p className="react-export-dialog__warning">{t("export.chooseFields")}</p>
           )}
           {exportError && (
@@ -270,6 +161,6 @@ export default function ExportDialog({
           </div>
         </footer>
       </div>
-    </dialog>
+    </ModalDialog>
   );
 }

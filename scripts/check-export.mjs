@@ -57,8 +57,47 @@ export async function checkExport(cdp, waitFor) {
   const saveDisabled = () => cdp.evaluate("document.querySelector('.react-export-dialog__footer .is-primary').disabled");
   assert.equal(await checked(), 0);
   assert.equal(await saveDisabled(), true);
-  await click(".react-export-dialog__field-list input");
+  await click(".react-export-dialog__field-list label:last-child input");
   assert.equal(await checked(), 1);
   assert.equal(await saveDisabled(), false);
-  console.log("Full CSV, Quick GeoJSON and hidden column checks passed.");
+  const waitForClose = () => waitFor(
+    () => cdp.evaluate(`!document.querySelector('.react-export-dialog')
+      && document.activeElement === document.querySelector('.react-table__export-button')`),
+    "Export dialog close and focus restoration",
+  );
+
+  // Filtering must leave the previous selection intact even when it is offscreen.
+  await cdp.evaluate("document.querySelector('.react-export-dialog input[type=search]').focus()");
+  await cdp.send("Input.insertText", { text: " object " });
+  const fieldList = ".react-export-dialog__field-list";
+  await visible(fieldList + " label:only-child");
+  assert.equal(await cdp.evaluate("document.querySelector('.react-export-dialog__field-list span').textContent"), "OBJECTID");
+  await click(fieldList + " input");
+  await cdp.evaluate("window.exportResult = null");
+  await click(".react-export-dialog__footer .is-primary");
+  await waitForClose();
+  await waitFor(() => cdp.evaluate("Boolean(window.exportResult)"), "Filtered CSV export");
+  const filtered = await cdp.evaluate("window.exportResult");
+  assert.equal(filtered.text.split("\r\n")[0], "feature_id,OBJECTID,id");
+
+  await click(".react-table__export-button");
+  await visible(".react-export-dialog[open]");
+  await cdp.evaluate("document.querySelector('.react-export-dialog input[type=search]').focus()");
+  await cdp.send("Input.insertText", { text: "object" });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await waitForClose();
+
+  await click(".react-table__export-button");
+  await visible(".react-export-dialog[open]");
+  assert.equal(await checked(), 0, "Reopening should restore the hidden table selection");
+  await click(".react-export-dialog__fields-header button:first-child");
+  assert.equal(await checked(), 2);
+  await click(".react-export-dialog__fields-header button:last-child");
+  assert.equal(await saveDisabled(), true);
+  for (const type of ["mousePressed", "mouseReleased"]) {
+    await cdp.send("Input.dispatchMouseEvent", { type, x: 3, y: 3, button: "left", clickCount: 1 });
+  }
+  await waitForClose();
+  console.log("CSV, GeoJSON, field selection, Escape, backdrop and focus checks passed.");
 }
