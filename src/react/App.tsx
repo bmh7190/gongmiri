@@ -50,6 +50,8 @@ export default function App() {
       {state.phase === "ready" && (
         <DatasetSummary
           inspection={state.source.inspection}
+          fileName={state.dataset.result.fileName}
+          fileBytes={state.source.input.fileBytes}
           featureCount={state.dataset.totalFeatures}
           displayedCount={state.dataset.displayedFeatures}
           geometryTypes={state.dataset.result.geometryTypes}

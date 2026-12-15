@@ -35,7 +35,6 @@ export type ParseProgressCode =
   | "reprojecting"
   | "parsingAttributes"
   | "layerComplete"
-  | "normalizing"
   | "summarizing"
   | "rendering";
 

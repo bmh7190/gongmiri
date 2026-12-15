@@ -1,23 +1,9 @@
 import type { CsvRow } from "./export-protocol";
-import type { FeatureCollectionGeometry, FeatureId } from "./types";
+import type { FeatureCollectionGeometry } from "./types";
 import proj4 from "proj4";
 import type { Geometry, Position } from "geojson";
 
 const WGS84 = "+proj=longlat +datum=WGS84 +no_defs +type=crs";
-
-export const selectExportCollection = (
-  collection: FeatureCollectionGeometry,
-  ids: Iterable<FeatureId> | null,
-): FeatureCollectionGeometry => {
-  if (ids === null) return collection;
-  const selected = new Set(ids);
-  return {
-    type: "FeatureCollection",
-    features: collection.features.filter((feature) =>
-      selected.has(String(feature.id)),
-    ),
-  };
-};
 
 type Project = (position: Position) => Position;
 
@@ -63,10 +49,9 @@ export const prepareExportCollection = (
         ? transformGeometry(feature.geometry, project)
         : feature.geometry,
       properties: Object.fromEntries(
-        fields.flatMap((name) => Object.prototype.hasOwnProperty.call(
-          feature.properties ?? {},
-          name,
-        ) ? [[name, feature.properties?.[name]]] : []),
+        fields
+          .filter((name) => feature.properties && Object.hasOwn(feature.properties, name))
+          .map((name) => [name, feature.properties?.[name]]),
       ),
     })),
   };

@@ -1,25 +1,36 @@
-# Parser Performance Baseline
+# 파싱 및 뷰어 성능 측정
 
-측정일: 2026-08-31  
-런타임: Node.js v24.11.0, Windows 로컬 환경
+## 2026년 12월 15일 파서 측정
 
-벤치마크 스크립트는 합성 Shapefile ZIP을 생성한 뒤 Worker와 같은 ZIP 해제·SHP·DBF 결합 경로를 측정한다. 생성한 ZIP은 기본적으로 측정 후 삭제하며 `--keep`으로만 보존한다.
+macOS에서 Node.js v26.7.0으로 각 명령을 세 번씩 실행했다. 각 실행은 새 프로세스에서 합성 Shapefile ZIP을 만들고, 확장 프로그램의 Worker가 사용하는 [parseArchive](../src/domain/parse-archive.ts)를 호출한다. ZIP은 메모리에서 만들고 `--keep`을 지정한 경우에만 파일로 저장한다.
 
-## 결과
+| 명령 | 원본 데이터 | ZIP 크기 | 모드와 표시 개수 | 중앙값 | 최솟값–최댓값 |
+| --- | --- | ---: | --- | ---: | ---: |
+| `npm run benchmark:parser` | Point 5만 개 | 1.7 MiB | Full 5만 개 | 436.01 ms | 398.35–481.98 ms |
+| `npm run benchmark:large` | Point 10만 개 | 3.4 MiB | Quick 2.5만 개 | 505.36 ms | 485.52–624.48 ms |
+| `npm run benchmark:polygon` | Polygon 1만 개, 좌표 51만 개 | 2.4 MiB | Quick 1만 개 | 185.83 ms | 185.65–186.32 ms |
 
-| 명령 | 데이터 | 모드 | 파서 등가 로직 |
+ZIP 해제, SHX 규모 확인, 필요한 경우 SHP·DBF 선행 샘플링, 도형과 속성 파싱, 좌표 변환 및 통계 계산을 측정했다. Quick의 샘플 상한은 피처 25,000개다. Polygon 시나리오는 좌표가 51만 개여도 피처는 1만 개이므로 모든 행을 처리한다.
+
+ZIP 생성, 브라우저 파일 읽기, Worker 메시지 전달, 지도 첫 렌더링은 측정에서 제외했다. 합성 ZIP의 압축률이 높아 100 MiB급 실파일의 처리 시간과 메모리 사용량은 별도로 확인해야 한다.
+
+## 4차 변경 전후 비교
+
+같은 환경에서 `893e1e2`와 `93b184f`의 결과가 같은지 확인하고, 각 함수를 한 번 예열한 뒤 다섯 번 실행해 중앙값을 구했다. 입력은 연속된 ID를 가진 LineString 2만 개로, 각 도형에 좌표 10개와 속성 3개를 넣었다.
+
+| 측정 범위 | 변경 전 | 변경 후 |
+| --- | ---: | ---: |
+| 속성 2개를 선택한 CSV 요청 준비, 데이터 복제, 문자열 생성 | 121.257 ms | 14.923 ms |
+| 서로 다른 ID 500개로 행 조회, 조회 함수 준비 포함 | 63.163 ms | 0.088 ms |
+
+CSV 측정에서는 `structuredClone`으로 Worker 전송 시의 복제를 모사했다. 실제 다운로드와 지도 강조 표시 시간은 제외했다. Quick처럼 ID가 연속되지 않는 데이터는 별도 인덱스를 만들 수 있어 조회 비용이 달라진다.
+
+## 2026년 8월 31일 이전 측정 기록
+
+Windows 로컬 환경과 Node.js v24.11.0에서 당시 벤치마크 전용 코드로 측정했다. 당시에는 좌표 변환과 통계 계산이 빠져 있었고 장비도 달라 위 결과와 직접 비교할 수 없다.
+
+| 명령 | 데이터 | 모드 | 당시 측정값 |
 | --- | --- | --- | ---: |
-| `npm run benchmark:parser` | 5만 Point / 5만 좌표 | Full | 2,079.40 ms |
-| `npm run benchmark:large` | 10만 Point / 10만 좌표 | Quick 선행 샘플 2.5만 | 3,687.32 ms |
-| `npm run benchmark:polygon` | 1만 Polygon / 51만 좌표 | Quick | 242.87 ms |
-
-5만 피처 Full 5초와 10만 피처 Quick 4초 목표를 이 환경의 등가 로직에서는 충족했다. ZIP 생성 시간은 제품 파싱 시간에 포함하지 않는다.
-
-Quick은 SHX 레코드 인덱스로 원본 규모와 좌표 수를 먼저 계산한다. 2.5만 피처를 초과하면 SHP 레코드와 대응 DBF 행을 균등 추출한 뒤에만 도형·속성을 파싱하므로, 전체 파싱 후 샘플링하던 기존 10만 Point 결과 약 6.8초에서 약 3.69초로 줄었다.
-
-## 해석 제한
-
-- Node 기반 등가 로직 측정이므로 Chrome Worker의 메시지 전달, 통계 계산, 지도 첫 렌더 시간은 포함하지 않는다.
-- 포인트 중심 합성 데이터라 복잡한 Polygon 좌표 수와 실제 DBF 분포를 대표하지 않는다.
-- 실제 Chrome Worker의 메시지 전달과 지도 첫 렌더를 포함한 4초 목표는 Windows Chrome에서 별도로 확인해야 한다.
-- 비교 가능한 추세를 위해 같은 장비에서 3회 이상 반복해 중앙값을 기록하는 것이 좋다.
+| `npm run benchmark:parser` | Point 5만 개 | Full | 2,079.40 ms |
+| `npm run benchmark:large` | Point 10만 개 | Quick 선행 샘플 2.5만 개 | 3,687.32 ms |
+| `npm run benchmark:polygon` | Polygon 1만 개, 좌표 51만 개 | Quick | 242.87 ms |

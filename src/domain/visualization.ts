@@ -114,15 +114,6 @@ export function buildPointSizeStops(
   ];
 }
 
-export const normalizeSizeRange = (range: [number, number]): [number, number] => {
-  const min = clamp(range[0], 2, 40);
-  const max = clamp(range[1], 2, 60);
-  if (min >= max) {
-    return [min, min + 2];
-  }
-  return [min, max];
-};
-
 // Count individual points before sampling so large MultiPoints cannot bypass the cap.
 export function extractPointCollection(
   collection: FeatureCollectionGeometry,

@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import shpwrite from "@mapbox/shp-write";
 import JSZip from "jszip";
+import { checkExport } from "./check-export.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const projectDir = path.resolve(scriptDir, "..");
@@ -15,6 +16,7 @@ const distDir = path.join(projectDir, "dist");
 const temporaryDir = await mkdtemp(path.join(tmpdir(), "gongmiri-column-resize-"));
 const fixturePath = path.join(temporaryDir, "browser-fixture.zip");
 const useActionPopup = process.argv.includes("--popup");
+const useExport = process.argv.includes("--export");
 const useShortTable = process.argv.includes("--short-table");
 const useInvalidZip = process.argv.includes("--invalid-zip");
 const useGrantedDownloads = process.argv.includes("--granted-downloads");
@@ -84,13 +86,13 @@ const createResizeFixture = async () => {
   ]);
   const collection = {
     type: "FeatureCollection",
-    features: Array.from({ length: useShortTable ? 6 : 44 }, (_, index) => ({
+    features: Array.from({ length: useExport ? 3 : useShortTable ? 6 : 44 }, (_, index) => ({
       type: "Feature",
       geometry: {
         type: "Point",
         coordinates: [126.8 + (index % 30) * 0.01, 37.3 + Math.floor(index / 30) * 0.01],
       },
-      properties: properties(index),
+      properties: useExport ? { id: "ABC"[index], OBJECTID: 7 } : properties(index),
     })),
   };
   const zip = await shpwrite.zip(collection, { outputType: "uint8array" });
@@ -325,6 +327,7 @@ try {
       },
       "Extension action popup target",
     );
+    cdp.webSocket.close();
     cdp = await connectCdp(popupTarget.webSocketDebuggerUrl);
     await cdp.send("Runtime.enable");
     await cdp.send("DOM.enable");
@@ -481,6 +484,11 @@ try {
     () => cdp.evaluate("Boolean(document.querySelector('.react-table__grid'))"),
     "Attribute table render",
   );
+
+  if (useExport) {
+    await checkExport(cdp, waitFor);
+    break verification;
+  }
 
   const qualityPageOne = await cdp.evaluate(`(() => {
     const grid = document.querySelector('.react-columns');

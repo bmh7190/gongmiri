@@ -10,6 +10,12 @@
   background: var(--color-surface);
 }
 .dataset-summary h2 { margin: 0; font-size: 18px; }
+.dataset-summary__file {
+  display: block;
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
 .dataset-summary__overview {
   display: grid;
   grid-template-columns: minmax(140px, .7fr) minmax(240px, 1.3fr);

@@ -25,7 +25,6 @@ export const summarizeCollection = (
 
   type ColumnAggregate = {
     filled: number;
-    empty: number;
     samples: string[];
     observedTypes: Set<ColumnStat["dataType"]>;
     uniqueValues: Set<string>;
@@ -36,28 +35,25 @@ export const summarizeCollection = (
   const aggregates = new Map<string, ColumnAggregate>();
 
   const registerValue = (name: string, value: unknown) => {
-    const aggregate =
-      aggregates.get(name) ??
-      aggregates.set(name, {
+    let aggregate = aggregates.get(name);
+    if (!aggregate) {
+      aggregate = {
         filled: 0,
-        empty: 0,
         samples: [],
         observedTypes: new Set(),
         uniqueValues: new Set(),
         uniqueOverflow: false,
         numeric: null,
-      }).get(name)!;
+      };
+      aggregates.set(name, aggregate);
+    }
 
     const isEmpty =
       value === null ||
       value === undefined ||
       (typeof value === "string" && value.trim() === "");
 
-    if (isEmpty) {
-      aggregate.empty += 1;
-      aggregate.observedTypes.add("null");
-      return;
-    }
+    if (isEmpty) return;
 
     aggregate.filled += 1;
     const valueType = detectValueType(value);
@@ -105,17 +101,8 @@ export const summarizeCollection = (
       // A property omitted from a DBF row is empty just like an explicit null.
       const empty = Math.max(0, features.length - filled);
       const fillRate = features.length ? (filled / features.length) * 100 : 0;
-      const observed = Array.from(aggregate.observedTypes).filter(
-        (type) => type !== "null",
-      );
-      const dataType =
-        filled === 0
-          ? "null"
-          : observed.length === 1
-            ? observed[0]!
-            : observed.length === 0
-              ? "null"
-              : "mixed";
+      const observed = Array.from(aggregate.observedTypes);
+      const dataType = observed.length > 1 ? "mixed" : observed[0] ?? "null";
       const uniqueCount = aggregate.uniqueOverflow
         ? null
         : aggregate.uniqueValues.size;

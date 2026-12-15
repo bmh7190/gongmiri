@@ -132,26 +132,3 @@ export type VisualizationConfig = VisualizationSettings & {
   numericDomain: [number, number] | null;
   pointSizeStops: SizeStop[] | null;
 };
-
-export type NumericLegendEntry = {
-  color: string;
-  label: string;
-};
-
-export type SizeLegend = {
-  field: string;
-  min: SizeStop;
-  max: SizeStop;
-} | null;
-
-export type ParseProgress = {
-  label: string;
-  percent: number;
-};
-
-export type LargeDatasetState = {
-  fileBytes: number;
-  featureCount: number;
-  isLargeFile: boolean;
-  isLargeFeature: boolean;
-};

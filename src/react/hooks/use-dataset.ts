@@ -76,7 +76,8 @@ export function useDataset() {
   }
 
   function changeSettings(change: Partial<ParseSettings>) {
-    if (!source || change.mode === source.input.mode) return;
+    if (!source) return;
+    if (change.mode === source.input.mode && !source.input.allowAutoQuick) return;
     const input = { ...source.input, ...change };
     if (change.mode) input.allowAutoQuick = false;
     void run({ inspection: source.inspection, input });
@@ -93,7 +94,7 @@ export function useDataset() {
     openFile,
     cancel,
     changeSettings,
-    retry: () => source && void run(source),
+    retry: () => { if (source) void run(source); },
     closeInvalid: () => setState({ phase: "empty" }),
   };
 }
