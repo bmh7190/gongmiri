@@ -1,6 +1,6 @@
 import type { CsvRow } from "./export-protocol";
-import { computeBounds } from "./feature-collection";
-import type { FeatureCollectionGeometry, FeatureGeometry } from "./types";
+import { refreshBounds } from "./feature-collection";
+import type { FeatureCollectionGeometry } from "./types";
 import proj4 from "proj4";
 import type { Geometry, Position } from "geojson";
 
@@ -15,21 +15,6 @@ function createProjector(target: string): Project {
     const [nextX, nextY] = transform.forward([x, y]);
     return [nextX, nextY, ...rest];
   };
-}
-
-// Only refresh existing boxes on the projected copies. Projection leaves Z unchanged.
-function refreshBounds(output: Geometry | FeatureGeometry | FeatureCollectionGeometry) {
-  if (!output.bbox) return;
-  const source = output.type === "Feature" ? output.geometry : output;
-  const bounds = source && computeBounds(source);
-  if (!bounds) {
-    delete output.bbox;
-    return;
-  }
-  const [[minX, minY], [maxX, maxY]] = bounds;
-  output.bbox = output.bbox.length === 6
-    ? [minX, minY, output.bbox[2], maxX, maxY, output.bbox[5]]
-    : [minX, minY, maxX, maxY];
 }
 
 function transformGeometry(geometry: Geometry, project: Project): Geometry {

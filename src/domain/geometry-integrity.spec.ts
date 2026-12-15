@@ -122,6 +122,35 @@ describe("좌표 및 속성 정합성", () => {
     expect(collection).toEqual(before);
   });
 
+  it.each(["LineString", "Polygon"] as const)("EPSG:5186 %s의 WGS84 경계가 모든 꼭짓점을 포함한다", async type => {
+    const a = [250000, 600000];
+    const b = [260000, 600000];
+    const layer = await createShapefileLayer({
+      type: "FeatureCollection",
+      features: [{
+        type: "Feature", properties: { seq: 1 },
+        geometry: type === "LineString"
+          ? { type, coordinates: [a, b] }
+          : { type, coordinates: [[a, b, [260000, 590000], [250000, 590000], a]] },
+      }],
+    });
+    const projection = getSridOption(5186)!.proj4;
+    for (const mode of ["quick", "full"] as const) {
+      const { collection } = await read(layer, mode, projection);
+      const before = structuredClone(collection);
+      for (const target of [null, projection]) {
+        const output = prepareExportCollection(collection, ["seq"], target);
+        const geometry = JSON.parse(createGeoJson(output)).features[0].geometry;
+        const points: number[][] = type === "LineString" ? geometry.coordinates : geometry.coordinates[0];
+        const xs = points.map(p => p[0]);
+        const ys = points.map(p => p[1]);
+        expect(geometry.bbox).toEqual([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+        expect(points[0][0]).toBeCloseTo(target ? 250000 : 127.56925268, 6);
+      }
+      expect(collection).toEqual(before);
+    }
+  });
+
   it("Quick GeoJSON 저장 시 짧은 선의 두 끝점을 유지한다", async () => {
     const layer = await createShapefileLayer({
       type: "FeatureCollection",
