@@ -1,4 +1,4 @@
-import { detectSridFromPrj } from "./srid";
+import { detectSridFromPrj, projectionKey, usablePrj } from "./srid";
 import { indexZip, isCompleteLayer, missingFiles, readText } from "./zip-layers";
 import type { TextEncoding, ZipInspection } from "./types";
 
@@ -30,14 +30,18 @@ export const parseEncodingLabel = (
 export async function inspectZipEntries(buffer: ArrayBuffer): Promise<ZipInspection> {
   const entries = indexZip(buffer);
   const complete = entries.filter(isCompleteLayer);
-  const projections = new Set<string | undefined>();
+  const projections = new Map<string, string>();
+  const unresolvedLayers: string[] = [];
   const encodings = new Set<TextEncoding | undefined>();
   // Orphan sidecars can be reported but must not supply metadata to a different layer.
   for (const layer of complete) {
-    projections.add(await readText(layer.prj));
+    const prj = usablePrj(await readText(layer.prj));
+    if (prj) projections.set(projectionKey(prj), prj);
+    else unresolvedLayers.push(layer.path);
     encodings.add(parseEncodingLabel(await readText(layer.cpg) ?? ""));
   }
-  const prjText = projections.size === 1 ? [...projections][0] : undefined;
+  const hasPrj = complete.length > 0 && !unresolvedLayers.length;
+  const prjText = hasPrj && projections.size === 1 ? projections.values().next().value : undefined;
   const names = new Set<string>();
   const duplicates = new Set<string>();
   for (const { path } of entries) {
@@ -63,8 +67,9 @@ export async function inspectZipEntries(buffer: ArrayBuffer): Promise<ZipInspect
     }),
     hasValidLayer: complete.length > 0,
     hasCpg: entries.some((layer) => layer.cpg),
-    hasPrj: complete.length > 0 && !projections.has(undefined),
-    mixedProjections: projections.size > 1,
+    hasPrj,
+    unresolvedLayers,
+    mixedProjections: projections.size > 1 || (projections.size > 0 && !hasPrj),
     detectedEncoding: encodings.size === 1 ? [...encodings][0] : undefined,
     detectedSridCode: prjText ? detectSridFromPrj(prjText) : undefined,
     prjText,

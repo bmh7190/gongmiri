@@ -177,6 +177,22 @@ describe("여러 레이어와 속성 보존", () => {
     }
   });
 
+  it("해석할 수 없는 PRJ만 수동 선택 대상으로 표시하고 정상 레이어의 좌표계를 유지한다", async () => {
+    const invalid = await makeLayer([200000, 600000], "bad");
+    invalid.prj = new TextEncoder().encode("broken projection");
+    const layers = { valid: first, "sub/invalid": invalid };
+    const inspection = await inspectZipEntries(await archive(layers));
+    expect(inspection).toMatchObject({
+      hasPrj: false, unresolvedLayers: ["sub/invalid"], mixedProjections: true,
+    });
+    const result = await parse(layers, 5186);
+    for (const { geometry } of result.features) {
+      if (geometry?.type !== "Point") throw new Error("점 도형 누락");
+      expect(geometry.coordinates[0]).toBeCloseTo(127);
+      expect(geometry.coordinates[1]).toBeCloseTo(38);
+    }
+  });
+
   it("지원 범위 밖의 투영 좌표계를 내부 WGS84로 오인하지 않는다", () => {
     expect(detectSridFromPrj('PROJCS["WGS 84 / UTM zone 52N",GEOGCS["WGS 84",AUTHORITY["EPSG","4326"]]]')).toBeUndefined();
     expect(detectSridFromPrj('PROJCRS["custom",BASEGEOGCRS["A",ID["EPSG",4326]],ID["EPSG",5186]]')).toBe(5186);

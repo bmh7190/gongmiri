@@ -36,7 +36,8 @@ const perf = {
 };
 
 const createFeature = (index) => {
-  const lon = -180 + ((index * 0.01) % 360);
+  // Leave room for the polygon radius on both sides of the antimeridian.
+  const lon = -179 + ((index * 0.01) % 358);
   const lat = -85 + ((index * 0.005) % 170);
   if (scenario.geometry === "polygon") {
     const radius = 0.003;

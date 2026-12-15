@@ -19,7 +19,7 @@ export function createFeatureLookup({ features }: FeatureCollectionGeometry) {
   return (id: FeatureId) => index.get(id);
 }
 
-const visitGeometry = (
+export const visitGeometry = (
   geometry: Geometry,
   visit: (position: Position) => void,
 ) => {

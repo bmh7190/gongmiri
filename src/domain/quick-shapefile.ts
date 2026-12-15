@@ -1,3 +1,4 @@
+import { ParserFailure } from "./parser-protocol";
 import { readDbfHeader } from "./parse-dbf";
 
 export type ShapefileScale = {
@@ -47,19 +48,33 @@ const recordCoordinateCount = (
 export const inspectShapefileScale = (
   shp: ArrayBuffer,
   shx: ArrayBuffer,
+  layer?: string,
 ): ShapefileScale => {
   const shpView = new DataView(shp);
   const shxView = new DataView(shx);
+  for (const view of [shpView, shxView]) {
+    if (view.byteLength < 100 || view.getInt32(0) !== 9994 ||
+      view.getInt32(24) * 2 !== view.byteLength) {
+      throw new ParserFailure("invalidIndex", layer);
+    }
+  }
+  if ((shx.byteLength - 100) % 8 || shpView.getInt32(32, true) !== shxView.getInt32(32, true)) {
+    throw new ParserFailure("invalidIndex", layer);
+  }
   const records = recordCount(shx);
   let coordinates = 0;
+  let expectedOffset = 100;
   for (let index = 0; index < records; index += 1) {
-    const location = recordLocation(shxView, index);
-    coordinates += recordCoordinateCount(
-      shpView,
-      location.offset,
-      location.contentBytes,
-    );
+    const { offset, contentBytes } = recordLocation(shxView, index);
+    // Confirm the row identity before using the SHX offset to pair geometry and attributes.
+    if (offset !== expectedOffset || contentBytes < 4 || offset + 8 + contentBytes > shp.byteLength ||
+      shpView.getInt32(offset) !== index + 1 || shpView.getInt32(offset + 4) * 2 !== contentBytes) {
+      throw new ParserFailure("invalidIndex", layer);
+    }
+    coordinates += recordCoordinateCount(shpView, offset, contentBytes);
+    expectedOffset = offset + 8 + contentBytes;
   }
+  if (expectedOffset !== shp.byteLength) throw new ParserFailure("invalidIndex", layer);
   return { records, coordinates };
 };
 

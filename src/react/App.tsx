@@ -70,10 +70,10 @@ export default function App() {
               onCancel={cancel}
             />
           )}
-          {state.phase === "chooseSrid" && <p role="status">{t("dataset.sridRequired")}</p>}
+          {state.phase === "chooseSrid" && <p role="status">{t("dataset.sridRequired", { layers: state.source.inspection.unresolvedLayers.join(", ") })}</p>}
           {state.phase === "error" && (
             <div className="react-error" role="alert">
-              <p>{t(state.errorKey)}</p>
+              <p>{t(state.errorKey, { layer: state.layer })}</p>
               {source && <button type="button" onClick={retry}>{t("common.retry")}</button>}
             </div>
           )}

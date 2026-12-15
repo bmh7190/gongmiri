@@ -90,7 +90,7 @@ const createResizeFixture = async () => {
       type: "Feature",
       geometry: {
         type: "Point",
-        coordinates: [126.8 + (index % 30) * 0.01, 37.3 + Math.floor(index / 30) * 0.01],
+        coordinates: [(useExport ? 126.800001 : 126.8) + (index % 30) * 0.01, 37.3 + Math.floor(index / 30) * 0.01],
       },
       properties: useExport ? { id: "ABC"[index], OBJECTID: 7 } : properties(index),
     })),

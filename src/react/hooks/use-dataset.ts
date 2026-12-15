@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { inspectZipEntries } from "../../domain/inspect-zip";
-import type { ParseInput, ParseProgress, ParseSettings } from "../../domain/parser-protocol";
+import { ParserFailure, type ParseInput, type ParseProgress, type ParseSettings } from "../../domain/parser-protocol";
 import type { ParsedDataset, ZipInspection } from "../../domain/types";
 import type { InvalidZipIssue } from "../../features/invalid-zip/InvalidZipDialog";
 import { parseInWorker } from "./parser-client";
@@ -12,7 +12,7 @@ type DatasetState =
   | { phase: "chooseSrid"; source: Source }
   | { phase: "parsing"; source: Source; progress?: ParseProgress }
   | { phase: "ready"; source: Source; dataset: ParsedDataset }
-  | { phase: "error"; source?: Source; errorKey: string };
+  | { phase: "error"; source?: Source; errorKey: string; layer?: string };
 
 export function useDataset() {
   const [state, setState] = useState<DatasetState>({ phase: "empty" });
@@ -43,9 +43,10 @@ export function useDataset() {
       setState({ phase: "ready", source: { ...next, input }, dataset });
     } catch (error) {
       if (signal.aborted) return;
-      const errorKey = error instanceof Error && error.message === "noShpLayer"
-        ? "error.noShpLayer" : "error.workerFailed";
-      setState({ phase: "error", source: next, errorKey });
+      const failure = error instanceof ParserFailure ? error : undefined;
+      const errorKey = failure && failure.code !== "parseFailed"
+        ? "error." + failure.code : "error.workerFailed";
+      setState({ phase: "error", source: next, errorKey, layer: failure?.layer });
     }
   }
 
