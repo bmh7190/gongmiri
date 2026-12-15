@@ -5,6 +5,7 @@ import type {
   ParseMode,
 } from "../../domain/types";
 import { csvPayload, type ExportFormat } from "../../domain/export-protocol";
+import type { ExportProjection } from "../../domain/srid";
 import ModalDialog from "../../shared/ModalDialog";
 import { downloadExport, exportFileName } from "./download-export";
 import ExportFieldPicker from "./ExportFieldPicker";
@@ -16,8 +17,7 @@ type ExportDialogProps = {
   collection: FeatureCollectionGeometry;
   fileName: string;
   parseMode: ParseMode;
-  sourceProjection: string | null;
-  sourceProjectionLabel: string;
+  sourceProjection: ExportProjection;
   defaultFields: string[];
   allFields: string[];
   onClose: () => void;
@@ -29,7 +29,6 @@ export default function ExportDialog({
   fileName,
   parseMode,
   sourceProjection,
-  sourceProjectionLabel,
   defaultFields,
   allFields,
   onClose,
@@ -44,6 +43,16 @@ export default function ExportDialog({
   const outputFileName = exportFileName(fileName, parseMode, format);
   const disabled = collection.features.length === 0 || fields.selected.length === 0;
 
+  function projectionLabel() {
+    switch (sourceProjection.kind) {
+      case "available":
+        return sourceProjection.code ? "EPSG:" + sourceProjection.code : t("dataset.fileProjection");
+      case "mixed": return t("export.mixedProjections");
+      case "wgs84": return t("export.sourceSameAsWgs84");
+      case "unavailable": return t("export.sourceUnavailable");
+    }
+  }
+
   function requestClose() {
     cancelExport();
     onClose();
@@ -56,7 +65,7 @@ export default function ExportDialog({
         ? csvPayload(collection, fields.selected)
         : {
             format, collection, fields: fields.selected,
-            targetProjection: coordinateTarget === "source" ? sourceProjection : null,
+            targetProjection: coordinateTarget === "source" ? sourceProjection.projection : null,
           });
       downloadExport(buffer, outputFileName, format);
       onClose();
@@ -118,7 +127,7 @@ export default function ExportDialog({
                 onChange={(event) => setCoordinateTarget(event.target.value as "wgs84" | "source")}
               >
                 <option value="wgs84">WGS84 · EPSG:4326</option>
-                <option value="source" disabled={!sourceProjection}>{sourceProjectionLabel}</option>
+                <option value="source" disabled={sourceProjection.projection === null}>{projectionLabel()}</option>
               </select>
             </label>
           ) : (

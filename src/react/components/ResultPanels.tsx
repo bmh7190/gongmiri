@@ -51,14 +51,6 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
   const { collection, result } = dataset;
   const feature = (selected ? lookup?.(selected) : undefined) ?? collection.features[0];
   const selectedId = feature?.id?.toString() ?? null;
-  const sourceProjection = exportProjection(inspection, srid);
-  const code = srid ?? inspection.detectedSridCode;
-  function projectionLabel() {
-    if (sourceProjection) return code ? "EPSG:" + code : t("dataset.fileProjection");
-    if (inspection.mixedProjections && (!inspection.hasPrj || !srid)) return t("export.mixedProjections");
-    if (code === 4326) return t("export.sourceSameAsWgs84");
-    return t("export.sourceUnavailable");
-  }
 
   return (
     <>
@@ -116,8 +108,7 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
           collection={collection}
           fileName={result.fileName}
           parseMode={dataset.mode}
-          sourceProjection={sourceProjection}
-          sourceProjectionLabel={projectionLabel()}
+          sourceProjection={exportProjection(inspection, srid)}
           allFields={result.columns.map((column) => column.name)}
           defaultFields={exportFields}
           onClose={handleCloseExport}
