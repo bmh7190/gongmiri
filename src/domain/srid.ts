@@ -1,4 +1,3 @@
-import proj4 from "proj4";
 import type { SridCode, SridOption, ZipInspection } from "./types";
 
 // EPSG:5191 (https://epsg.io/5191) uses a local pivot and coordinate-frame rotations.
@@ -65,23 +64,6 @@ export function detectSridFromPrj(prjText: string): SridCode | undefined {
   }
   if (name === "wgs 1984 web mercator auxiliary sphere") return 3857;
   return SRID_OPTIONS.find((item) => normalizeName(item.description) === name)?.code;
-}
-
-// Keep quoted names and projection parameters intact. WKT formatting is insignificant.
-export function projectionKey(text: string): string {
-  if (text.startsWith("+")) return text.replace(/\s+/g, " ");
-  return text.replace(/"(?:""|[^"])*"|\s+/g, token => token.startsWith('"') ? token : "");
-}
-
-// shpjs silently disables reprojection on an invalid PRJ. Validate before passing it on.
-export function usablePrj(text?: string): string | undefined {
-  if (!text) return undefined;
-  try {
-    proj4(text);
-    return text;
-  } catch {
-    return undefined;
-  }
 }
 
 // ESRI WKT often omits the datum shift for Korean 1985. Use the same definition

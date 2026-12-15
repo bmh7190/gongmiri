@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createFeatureLookup } from "./feature-collection";
 import { collection as makeCollection, createShapefileLayer } from "./test-fixtures";
-import { createQuickPreview } from "./quick-preview";
-import { countCollectionCoordinates, prepareParsedDataset, shouldUseQuickMode } from "./prepare-dataset";
+import { allocateSamples, planDataset, shouldUseQuickMode } from "./prepare-dataset";
 import { parseShapefileGeometries } from "./parse-shapefile";
 import { parseDbfProperties } from "./parse-dbf";
-import { allocateSamples, inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
+import { createSampleIndices, inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
 import type { FeatureCollectionGeometry } from "./types";
 import { buildPointSizeStops, extractPointCollection } from "./visualization";
 
@@ -50,32 +49,16 @@ it("reuses the numeric summary and skips constant columns", () => {
 
 describe("quick previews", () => {
   it("samples the requested number across the full collection", () => {
-    const preview = createQuickPreview(makeCollection(30), 10);
-    expect(preview.features).toHaveLength(10);
-    expect(preview.features[0]?.id).toBe(0);
-    expect(preview.features[preview.features.length - 1]?.id).toBe(27);
+    expect(createSampleIndices(30, 10)).toEqual([0, 3, 6, 9, 12, 15, 18, 21, 24, 27]);
   });
 
-  it("prepares Quick samples and summaries before crossing the Worker boundary", () => {
-    const prepared = prepareParsedDataset(makeCollection(30_000), "worker.zip", "quick");
-    expect(prepared.totalFeatures).toBe(30_000);
-    expect(prepared.displayedFeatures).toBe(25_000);
-    expect(prepared.result.featureCount).toBe(25_000);
+  it("applies the same Quick budget across layers and preserves original totals", () => {
+    const sizes = [{ records: 29999, coordinates: 50000 }, { records: 1, coordinates: 0 }];
+    const result = planDataset(sizes, { mode: "quick", allowAutoQuick: false, fileBytes: 1 });
+    expect(result).toEqual({ mode: "quick", totalFeatures: 30000, coordinateCount: 50000, targets: [24999, 1] });
   });
 
-  it("counts nested coordinates and automatically selects Quick by every size signal", () => {
-    const polygon: FeatureCollectionGeometry = {
-      type: "FeatureCollection",
-      features: [{
-        type: "Feature",
-        geometry: {
-          type: "Polygon",
-          coordinates: [[[0, 0], [1, 0], [1, 1], [0, 0]]],
-        },
-        properties: {},
-      }],
-    };
-    expect(countCollectionCoordinates(polygon)).toBe(4);
+  it("checks each threshold independently", () => {
     expect(shouldUseQuickMode({ fileBytes: 100 * 1024 * 1024, features: 1, coordinates: 1 })).toBe(true);
     expect(shouldUseQuickMode({ fileBytes: 1, features: 100_000, coordinates: 1 })).toBe(true);
     expect(shouldUseQuickMode({ fileBytes: 1, features: 1, coordinates: 500_000 })).toBe(true);
@@ -83,15 +66,10 @@ describe("quick previews", () => {
   });
 
   it("applies automatic Quick only when initial auto selection is allowed", () => {
-    const source = makeCollection(3);
-    const auto = prepareParsedDataset(source, "large.zip", "full", {
-      fileBytes: 100 * 1024 * 1024,
-      allowAutoQuick: true,
-    });
-    const manual = prepareParsedDataset(source, "large.zip", "full", {
-      fileBytes: 100 * 1024 * 1024,
-      allowAutoQuick: false,
-    });
+    const sizes = [{ records: 3, coordinates: 3 }];
+    const input = { mode: "full", fileBytes: 100 * 1024 * 1024 } as const;
+    const auto = planDataset(sizes, { ...input, allowAutoQuick: true });
+    const manual = planDataset(sizes, { ...input, allowAutoQuick: false });
     expect(auto.mode).toBe("quick");
     expect(manual.mode).toBe("full");
   });

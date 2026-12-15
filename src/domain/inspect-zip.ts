@@ -1,4 +1,5 @@
-import { detectSridFromPrj, projectionKey, usablePrj } from "./srid";
+import { detectSridFromPrj } from "./srid";
+import { projectionKey, usablePrj } from "./prj";
 import { indexZip, isCompleteLayer, missingFiles, readText } from "./zip-layers";
 import type { TextEncoding, ZipInspection } from "./types";
 

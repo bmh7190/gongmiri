@@ -1,4 +1,4 @@
-import { QUICK_PREVIEW_LIMIT } from "./quick-preview";
+import { QUICK_PREVIEW_LIMIT } from "./prepare-dataset";
 import type {
   CategoryStop,
   FeatureCollectionGeometry,

@@ -1,22 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { FeatureCollectionGeometry } from "./types";
-import { computeBounds, ensureFeatureIds } from "./feature-collection";
+import { computeBounds, createFeatureLookup } from "./feature-collection";
 
 describe("feature collections", () => {
-  it("keeps the internal row key out of the DBF properties", () => {
+  it("looks up overlapping DBF identifiers by the original record position", () => {
     const input: FeatureCollectionGeometry = {
       type: "FeatureCollection",
-      features: [
-        {
-          type: "Feature",
-          geometry: { type: "Point", coordinates: [127, 37] },
-          properties: { OBJECTID: 42 },
-        },
-      ],
+      features: [1, 2].map(id => ({
+        type: "Feature", id, geometry: null, properties: { OBJECTID: 42 },
+      })),
     };
-    ensureFeatureIds(input);
-    expect(input.features[0]?.id).toBe(1);
-    expect(input.features[0]?.properties).toEqual({ OBJECTID: 42 });
+    const get = createFeatureLookup(input);
+    expect(get("2")).toBe(input.features[1]);
+    expect(get("42")).toBeUndefined();
   });
 
   it("computes bounds across nested geometries", () => {
