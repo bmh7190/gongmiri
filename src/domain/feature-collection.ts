@@ -1,23 +1,13 @@
 import type { Geometry, Position } from "geojson";
-import type {
-  FeatureCollectionGeometry,
-  FeatureId,
-} from "./types";
+import type { FeatureCollectionGeometry } from "./types";
 
-export const ensureFeatureIds = (collection: FeatureCollectionGeometry) => {
-  for (const [index, feature] of (collection.features ?? []).entries()) {
-    const candidate =
-      feature.id ??
-      feature.properties?.OBJECTID ??
-      feature.properties?.id ??
-      feature.properties?.ID ??
-      `feature-${index}`;
-    const id: FeatureId = String(candidate);
-    feature.id = id;
-    feature.properties = { ...(feature.properties ?? {}), id };
-  }
+// Row IDs are separate from DBF attributes, which can be missing or repeated across layers.
+export function ensureFeatureIds(collection: FeatureCollectionGeometry) {
+  collection.features.forEach((feature, index) => {
+    feature.id ??= index + 1;
+  });
   return collection;
-};
+}
 
 const visitGeometry = (
   geometry: Geometry,

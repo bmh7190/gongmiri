@@ -32,7 +32,7 @@ const CLUSTER_LABELS = "gongmiri-react-cluster-labels";
 const CLUSTER_POINTS = "gongmiri-react-cluster-points";
 const STYLE_URL = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 
-const EMPTY: FeatureCollectionGeometry = {
+const EMPTY: GeoJSON.FeatureCollection = {
   type: "FeatureCollection",
   features: [],
 };
@@ -67,9 +67,10 @@ const buildColor = (
   if (
     visualization.colorMode === "continuous" &&
     visualization.numericField &&
-    visualization.numericStops.length > 1 &&
+    visualization.numericStops.length > 0 &&
     visualization.numericDomain
   ) {
+    if (visualization.numericStops.length === 1) return visualization.numericStops[0]!.color;
     return [
       "interpolate",
       ["linear"],
@@ -91,7 +92,7 @@ const createPopupContent = (
   root.append(heading);
   const list = document.createElement("dl");
   for (const [name, value] of Object.entries(properties)) {
-    if (value === null || value === undefined || name === "id") continue;
+    if (value === null || value === undefined) continue;
     const term = document.createElement("dt");
     term.textContent = name;
     const description = document.createElement("dd");
@@ -266,7 +267,6 @@ export const useMapLibre = ({
         tiles: [initialTiles.url],
         minzoom: 0,
         maxzoom: TILE_MAX_ZOOM,
-        promoteId: "id",
       });
       map.addSource(SELECTED_SOURCE_ID, { type: "geojson", data: EMPTY });
       map.addSource(CLUSTER_SOURCE, {
@@ -390,8 +390,8 @@ export const useMapLibre = ({
       (candidate) => String(candidate.id ?? "") === selectedId,
     );
     source?.setData(
-      feature
-        ? { type: "FeatureCollection", features: [feature] }
+      feature?.geometry
+        ? { type: "FeatureCollection", features: [{ ...feature, geometry: feature.geometry }] }
         : EMPTY,
     );
     const selectionChanged = lastSelectedRef.current !== selectedId;

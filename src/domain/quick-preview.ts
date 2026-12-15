@@ -43,7 +43,7 @@ const cloneFeature = (feature: FeatureGeometry): FeatureGeometry => ({
   type: "Feature",
   id: feature.id,
   properties: { ...(feature.properties ?? {}) },
-  geometry: roundGeometry(feature.geometry),
+  geometry: feature.geometry ? roundGeometry(feature.geometry) : null,
 });
 
 export const createQuickPreview = (

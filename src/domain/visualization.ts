@@ -1,7 +1,6 @@
 import type {
   CategoryStop,
   FeatureCollectionGeometry,
-  FeatureGeometry,
   SizeStop,
   VisualizationNumericScale,
 } from "./types";
@@ -38,7 +37,7 @@ type NumericStopsResult = {
   domain: [number, number] | null;
 };
 
-type PointCollection = FeatureCollectionGeometry;
+type PointCollection = GeoJSON.FeatureCollection<GeoJSON.Point>;
 
 export const buildCategoryStops = (
   collection: FeatureCollectionGeometry,
@@ -129,12 +128,12 @@ export const normalizeSizeRange = (range: [number, number]): [number, number] =>
 export const extractPointCollection = (
   collection: FeatureCollectionGeometry,
 ): PointCollection => {
-  const points: FeatureGeometry[] = [];
+  const points: GeoJSON.Feature<GeoJSON.Point>[] = [];
   for (const feature of collection.features ?? []) {
     const geometry = feature.geometry;
     if (!geometry) continue;
     if (geometry.type === "Point") {
-      points.push(feature);
+      points.push({ ...feature, geometry });
       continue;
     }
     if (geometry.type === "MultiPoint") {
@@ -199,10 +198,12 @@ const buildQuantileStops = (
     return [{ value: values[0]!, color: palette[palette.length - 1]! }];
   }
   const divisor = palette.length - 1 || 1;
-  return palette.map((color, index) => ({
+  const stops = palette.map((color, index) => ({
     color,
     value: quantile(values, index / divisor),
   }));
+  // MapLibre interpolation requires strictly increasing inputs.
+  return stops.filter((stop, i) => i === 0 || stop.value > stops[i - 1]!.value);
 };
 
 const quantile = (values: number[], percentile: number): number => {

@@ -76,7 +76,7 @@ export default function ExportDialog({
     );
   }, [fieldQuery, i18n.language, orderedFields]);
   const baseName = fileName.replace(/\.zip$/i, "") || "gongmiri";
-  const outputFileName = `${baseName}-all.${format}`;
+  const outputFileName = `${baseName}-${parseMode === "quick" ? "sample" : "all"}.${format}`;
   const disabled = collection.features.length === 0 || selectedFields.length === 0;
 
   useEffect(() => {

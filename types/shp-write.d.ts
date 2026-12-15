@@ -3,7 +3,7 @@ declare module "@mapbox/shp-write" {
 
   const shpwrite: {
     zip(
-      collection: FeatureCollection,
+      collection: FeatureCollection<GeoJSON.Geometry | null>,
       options?: {
         folder?: string;
         outputType?: "uint8array";

@@ -1,15 +1,13 @@
 /// <reference lib="webworker" />
 
-import { iter } from "but-unzip";
-import { combine } from "shpjs";
-import type { FeatureCollection } from "geojson";
+import { indexZip, isCompleteLayer, readBuffer, readText } from "../domain/zip-layers";
 import type {
   EncodingOption,
   FeatureCollectionGeometry,
   ParseMode,
   SridCode,
 } from "../domain/types";
-import { SRID_OPTIONS } from "../domain/srid";
+import { getSridOption, projectionFromPrj } from "../domain/srid";
 import { parseShapefileGeometries } from "../domain/parse-shapefile";
 import { parseDbfProperties } from "../domain/parse-dbf";
 import { prepareParsedDataset, shouldUseQuickMode } from "../domain/prepare-dataset";
@@ -39,43 +37,20 @@ class ParserFailure extends Error {
 }
 
 type LayerEntry = {
-  shp?: ArrayBuffer;
-  shx?: ArrayBuffer;
-  dbf?: ArrayBuffer;
+  shp: ArrayBuffer;
+  shx: ArrayBuffer;
+  dbf: ArrayBuffer;
   prj?: string;
   cpg?: string;
-  fileName: string;
 };
 
 type ParseArchiveResult = {
-  collection: FeatureCollection | FeatureCollection[];
+  collection: FeatureCollectionGeometry;
   totalFeatures: number;
   coordinateCount: number;
   mode: ParseMode;
   preSampled: boolean;
   hasScaleMetadata: boolean;
-};
-
-const textDecoder = new TextDecoder();
-const cloneBuffer = (bytes: Uint8Array): ArrayBuffer =>
-  Uint8Array.from(bytes).buffer;
-
-const sridToProj4 = (srid: SridCode | null): string | undefined => {
-  if (!srid) return undefined;
-  const option = SRID_OPTIONS.find((item) => item.code === srid);
-  return option?.proj4;
-};
-
-const normalizeCollection = (
-  result: FeatureCollection | FeatureCollection[],
-): FeatureCollection => {
-  if (Array.isArray(result)) {
-    return {
-      type: "FeatureCollection",
-      features: result.flatMap((collection) => collection.features),
-    } as FeatureCollection;
-  }
-  return result;
 };
 
 self.addEventListener("message", async (event: MessageEvent<ParseRequest>) => {
@@ -122,7 +97,7 @@ self.addEventListener("message", async (event: MessageEvent<ParseRequest>) => {
       allowAutoQuick,
       reportProgress,
     );
-    const collection = normalizeCollection(archive.collection) as FeatureCollectionGeometry;
+    const collection = archive.collection;
     reportProgress("summarizing", 93);
     const dataset = prepareParsedDataset(collection, fileName, mode, {
       fileBytes,
@@ -167,14 +142,14 @@ const parseArchive = async (
     totalLayers?: number,
   ) => void = () => {},
 ): Promise<ParseArchiveResult> => {
-  const entries = await collectEntries(buffer);
+  const layers = await collectEntries(buffer);
   reportProgress("buildingLayers", 12);
-  const layers = Object.values(entries).filter((layer) => layer.shp);
   if (!layers.length) {
     throw new ParserFailure("noShpLayer");
   }
 
-  const projOverride = sridToProj4(srid);
+  const projOverride = srid ? getSridOption(srid)?.proj4 : undefined;
+  const hasMissingPrj = layers.some((layer) => !layer.prj);
   const layerScales = new Map<LayerEntry, ShapefileScale>();
   for (const layer of layers) {
     if (layer.shp && layer.shx) {
@@ -207,7 +182,8 @@ const parseArchive = async (
     srid,
   });
 
-  const collections: FeatureCollection[] = [];
+  const collection: FeatureCollectionGeometry = { type: "FeatureCollection", features: [] };
+  let recordOffset = 0;
   const progressBase = 18;
   const progressSpan = 65;
   const perLayer = layers.length ? progressSpan / layers.length : progressSpan;
@@ -220,10 +196,12 @@ const parseArchive = async (
       index + 1,
       layers.length,
     );
-    const prjText = projOverride ?? layer.prj;
+    const projection = layer.prj ? projectionFromPrj(layer.prj) : undefined;
+    const prjText = hasMissingPrj ? projection ?? projOverride : projOverride ?? projection;
+    if (!prjText) throw new ParserFailure("parseFailed");
+    let selectedIndices: number[] | undefined;
     let shpBuffer = layer.shp;
-    let dbfBuffer = layer.dbf;
-    if (!shpBuffer) continue;
+    let dbfBuffer: ArrayBuffer | undefined = layer.dbf;
     if (preSampled && layer.shx) {
       const scale = layerScales.get(layer);
       const target = scale && totalFeatures > 0
@@ -235,38 +213,29 @@ const parseArchive = async (
         dbfBuffer,
         target,
       );
+      selectedIndices = sampled.selectedIndices;
       shpBuffer = sampled.shp;
       dbfBuffer = sampled.dbf;
     }
-    if (prjText) {
-      reportProgress(
-        "reprojecting",
-        layerStart + perLayer * 0.15,
-        index + 1,
-        layers.length,
-      );
-    }
+    reportProgress("reprojecting", layerStart + perLayer * 0.15, index + 1, layers.length);
     const geometries = parseShapefileGeometries(shpBuffer, prjText);
-    let properties;
-    if (dbfBuffer) {
-      reportProgress(
-        "parsingAttributes",
-        layerStart + perLayer * 0.55,
-        index + 1,
-        layers.length,
-      );
-      properties = parseDbfProperties(dbfBuffer, layer.cpg, encoding);
+    if (!dbfBuffer) throw new ParserFailure("parseFailed");
+    reportProgress("parsingAttributes", layerStart + perLayer * 0.55, index + 1, layers.length);
+    const properties = parseDbfProperties(dbfBuffer, layer.cpg, encoding);
+    const records = layerScales.get(layer)!.records;
+    if (geometries.length !== (selectedIndices?.length ?? records) || properties.length !== geometries.length) {
+      throw new ParserFailure("parseFailed");
     }
-    const collection = combine([geometries, properties ?? []]) as FeatureCollectionGeometry;
-    (collection as FeatureCollectionGeometry & { fileName?: string }).fileName = layer.fileName;
-    logDebug("[worker] layer parsed", {
-      name: layer.fileName,
-      features: collection.features?.length ?? 0,
-      geometry: collection.features?.[0]?.geometry?.type ?? "n/a",
-      usedOverride: Boolean(projOverride),
-      hasPrj: Boolean(layer.prj),
+    // A 1-based ordinal fits the vector tile ID and remains stable after SHX sampling.
+    geometries.forEach((geometry, row) => {
+      collection.features.push({
+        type: "Feature",
+        id: recordOffset + (selectedIndices?.[row] ?? row) + 1,
+        geometry,
+        properties: properties?.[row] ?? {},
+      });
     });
-    collections.push(collection);
+    recordOffset += records;
     reportProgress(
       "layerComplete",
       progressBase + perLayer * (index + 1),
@@ -277,7 +246,7 @@ const parseArchive = async (
 
   reportProgress("normalizing", 88);
   return {
-    collection: collections.length === 1 ? collections[0]! : collections,
+    collection,
     totalFeatures,
     coordinateCount,
     mode: effectiveMode,
@@ -286,51 +255,19 @@ const parseArchive = async (
   };
 };
 
-const collectEntries = async (buffer: ArrayBuffer): Promise<Record<string, LayerEntry>> => {
-  const files: Record<string, LayerEntry> = {};
-
-  for (const entry of iter(new Uint8Array(buffer))) {
-    const normalized = entry.filename.replace(/\\/g, "/");
-    const name = normalized.split("/").pop();
-    if (!name) continue;
-    const match = name.match(/^(.+)\.(shp|dbf|shx|prj|cpg)$/i);
-    if (!match) continue;
-    const baseName = match[1]!;
-    const extension = match[2]!.toLowerCase();
-    const layer =
-      files[baseName] ??
-      (files[baseName] = {
-        fileName: baseName,
-      });
-
-    const data = entry.read();
-    const bytes = data instanceof Promise ? await data : data;
-    switch (extension) {
-      case "shp":
-        layer.shp = cloneBuffer(bytes);
-        break;
-      case "dbf":
-        layer.dbf = cloneBuffer(bytes);
-        break;
-      case "shx":
-        layer.shx = cloneBuffer(bytes);
-        break;
-      case "prj":
-        layer.prj = textDecoder.decode(bytes).trim();
-        break;
-      case "cpg":
-        layer.cpg = textDecoder.decode(bytes).trim();
-        break;
-      default:
-        break;
-    }
+async function collectEntries(buffer: ArrayBuffer): Promise<LayerEntry[]> {
+  const layers: LayerEntry[] = [];
+  for (const entry of indexZip(buffer).filter(isCompleteLayer)) {
+    layers.push({
+      shp: await readBuffer(entry.shp),
+      shx: await readBuffer(entry.shx),
+      dbf: await readBuffer(entry.dbf),
+      prj: await readText(entry.prj),
+      cpg: await readText(entry.cpg),
+    });
   }
-
-  logDebug("[worker] collected entries", {
-    layerNames: Object.keys(files),
-  });
-  return files;
-};
+  return layers;
+}
 
 const clampPercent = (value: number): number =>
   Math.min(99, Math.max(1, Math.round(value)));

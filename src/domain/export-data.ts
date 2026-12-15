@@ -51,7 +51,7 @@ export const prepareExportCollection = (
     type: "FeatureCollection",
     features: collection.features.map((feature) => ({
       ...feature,
-      geometry: targetProjection
+      geometry: targetProjection && feature.geometry
         ? transformGeometry(feature.geometry, targetProjection)
         : structuredClone(feature.geometry),
       properties: Object.fromEntries(
