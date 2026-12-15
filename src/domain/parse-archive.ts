@@ -1,7 +1,7 @@
 import { indexZip, isCompleteLayer, readBuffer, readText } from "./zip-layers";
 import { getSridOption, projectionFromPrj } from "./srid";
 import { parseShapefileGeometries } from "./parse-shapefile";
-import { parseDbfProperties } from "./parse-dbf";
+import { parseDbfProperties, readDbfHeader } from "./parse-dbf";
 import { prepareParsedDataset, shouldUseQuickMode } from "./prepare-dataset";
 import { QUICK_PREVIEW_LIMIT } from "./quick-preview";
 import { allocateSamples, inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
@@ -24,7 +24,7 @@ async function readLayers(buffer: ArrayBuffer) {
     const shx = await readBuffer(entry.shx);
     const dbf = await readBuffer(entry.dbf);
     const scale = inspectShapefileScale(shp, shx);
-    if (new DataView(dbf).getUint32(4, true) !== scale.records) {
+    if (readDbfHeader(dbf).records !== scale.records) {
       throw new ParserFailure("parseFailed");
     }
     layers.push({
