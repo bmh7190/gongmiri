@@ -63,10 +63,9 @@ export default function ExportDialog({
       ...allFields.filter((field) => !preferredSet.has(field)).sort(),
     ];
   }, [allFields, defaultFields]);
-  const [selectedFields, setSelectedFields] = useState<string[]>(() => {
-    const visible = defaultFields.filter((field) => allFields.includes(field));
-    return visible.length ? visible : allFields;
-  });
+  const [selectedFields, setSelectedFields] = useState(() =>
+    defaultFields.filter((field) => allFields.includes(field)),
+  );
   const visibleFieldOptions = useMemo(() => {
     const normalized = fieldQuery.trim().toLocaleLowerCase(i18n.language);
     if (!normalized) return orderedFields;
