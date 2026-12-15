@@ -31,7 +31,7 @@ import {
   buildPointSizeStops,
   DEFAULT_POINT_SIZE_RANGE,
 } from "../domain/visualization";
-import { getSridOption } from "../domain/srid";
+import { exportProjection } from "../domain/srid";
 import { changeLocale, localeOptions, type AppLocale } from "./i18n";
 import { useParserWorker } from "./hooks/use-parser-worker";
 import "pretendard/dist/web/variable/pretendardvariable.css";
@@ -74,7 +74,7 @@ export default function App() {
   const [result, setResult] = useState<ViewerResult | null>(null);
   const [collection, setCollection] = useState<FeatureCollectionGeometry | null>(null);
   const [selectedId, setSelectedId] = useState<FeatureId | null>(null);
-  const [encoding, setEncoding] = useState<EncodingOption>("utf-8");
+  const [encoding, setEncoding] = useState<EncodingOption>("auto");
   const [sridOverride, setSridOverride] = useState<SridCode | null>(null);
   const [requiresSrid, setRequiresSrid] = useState(false);
   const [parseMode, setParseMode] = useState<ParseMode>("full");
@@ -134,14 +134,10 @@ export default function App() {
     return result?.columns.slice(start, start + COLUMN_QUALITY_PAGE_SIZE) ?? [];
   }, [columnQualityPage, result]);
   const sourceSrid = sridOverride ?? inspection?.detectedSridCode ?? null;
-  const sourceProjection = useMemo(() => {
-    if (sourceSrid === 4326) return null;
-    if (sourceSrid) {
-      return getSridOption(sourceSrid)?.proj4 ?? inspection?.prjText ?? null;
-    }
-    return inspection?.prjText ?? null;
-  }, [inspection?.prjText, sourceSrid]);
-  const sourceProjectionLabel = sourceProjection
+  const sourceProjection = inspection ? exportProjection(inspection, sridOverride) : null;
+  const sourceProjectionLabel = inspection?.mixedProjections && !sourceProjection
+    ? t("export.mixedProjections")
+    : sourceProjection
     ? sourceSrid
       ? `EPSG:${sourceSrid}`
       : t("dataset.fileProjection")
@@ -272,8 +268,7 @@ export default function App() {
         }
         setInspection(nextInspection);
 
-        const encoding: EncodingOption =
-          nextInspection.detectedEncoding ?? "utf-8";
+        const encoding: EncodingOption = "auto";
         const nextMode: ParseMode = "full";
         setEncoding(encoding);
         setParseMode(nextMode);
@@ -461,6 +456,7 @@ export default function App() {
         <DatasetSummary
           inspection={inspection}
           featureCount={featureStats.total || result.featureCount}
+          displayedCount={result.featureCount}
           geometryTypes={result.geometryTypes}
         />
       )}

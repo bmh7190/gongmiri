@@ -151,7 +151,7 @@ const createMultiPolygonShpBuffer = (): ArrayBuffer => {
 };
 
 describe("feature collections", () => {
-  it("normalizes stable string ids", () => {
+  it("keeps the internal row key out of the DBF properties", () => {
     const input: FeatureCollectionGeometry = {
       type: "FeatureCollection",
       features: [
@@ -163,8 +163,8 @@ describe("feature collections", () => {
       ],
     };
     ensureFeatureIds(input);
-    expect(input.features[0]?.id).toBe("42");
-    expect(input.features[0]?.properties?.id).toBe("42");
+    expect(input.features[0]?.id).toBe(1);
+    expect(input.features[0]?.properties).toEqual({ OBJECTID: 42 });
   });
 
   it("computes bounds across nested geometries", () => {
@@ -236,14 +236,14 @@ describe("data exports", () => {
         properties: { name: "origin", hidden: "remove" },
       }],
     };
-    const projection = getSridOption(5179)?.proj4;
-    if (!projection) throw new Error("Missing EPSG:5179 definition");
+    const projection = getSridOption(5186)?.proj4;
+    if (!projection) throw new Error("Missing EPSG:5186 definition");
 
     const exported = prepareExportCollection(source, ["name"], projection);
     const feature = exported.features[0];
     expect(feature?.properties).toEqual({ name: "origin" });
-    expect(feature?.geometry.type).toBe("Point");
-    if (feature?.geometry.type !== "Point") throw new Error("Expected Point");
+    expect(feature?.geometry?.type).toBe("Point");
+    if (feature?.geometry?.type !== "Point") throw new Error("Expected Point");
     expect(feature.geometry.coordinates[0]).toBeCloseTo(200_000, 1);
     expect(feature.geometry.coordinates[1]).toBeCloseTo(600_000, 1);
   });
@@ -412,13 +412,14 @@ describe("encoding labels", () => {
     ["EUC-KR", "euc-kr", "서울 지도"],
   ] as const)("decodes an actual %s DBF record", (cpg, encoding, expected) => {
     const dbf = createCharacterDbf(expected, encoding);
-    expect(parseDbfProperties(dbf, cpg, "utf-8"))
+    expect(parseDbfProperties(dbf, cpg, "auto"))
       .toEqual([{ NAME: expected }]);
   });
 
   it("uses the selected CP949 fallback when a CPG file is absent", () => {
     const expected = "한글 속성";
     const dbf = createCharacterDbf(expected, "cp949");
+    expect(parseDbfProperties(dbf, "UTF-8", "cp949")).toEqual([{ NAME: expected }]);
     expect(parseDbfProperties(dbf, undefined, "cp949"))
       .toEqual([{ NAME: expected }]);
   });
@@ -468,7 +469,7 @@ describe("ZIP inspection", () => {
     const inspection = await inspectZipEntries(new Uint8Array(bytes).buffer);
 
     expect(inspection.hasValidLayer).toBe(false);
-    expect(inspection.detectedEncoding).toBe("cp949");
+    expect(inspection.detectedEncoding).toBeUndefined();
     expect(inspection.layers).toHaveLength(1);
     expect(inspection.layers[0]).toMatchObject({
       name: "불완전",
@@ -489,10 +490,10 @@ describe("coordinate systems", () => {
   });
 
   it.each([
-    ["Korea 2000 / West Belt 2010", 5181],
-    ["Korea 2000 / East Belt 2010", 5183],
+    ["Korea 2000 / Central Belt", 5181],
+    ["Korea 2000 / East Belt", 5183],
     ["Korea 2000 / Central Belt 2010", 5186],
-  ])("detects the named 2010 belt %s", (name, expected) => {
+  ])("detects the named belt %s", (name, expected) => {
     expect(detectSridFromPrj(`PROJCS["${name}"]`)).toBe(expected);
   });
 
@@ -520,8 +521,8 @@ describe("coordinate systems", () => {
 
   it.each([
     [4326, [127, 38], [127, 38]],
-    [5179, [200_000, 600_000], [127, 38]],
-    [5186, [200_000, 500_000], [127, 38]],
+    [5179, [1_000_000, 2_000_000], [127.5, 38]],
+    [5186, [200_000, 600_000], [127, 38]],
   ] as const)("converts EPSG:%i coordinates to WGS84", async (code, source, expected) => {
     const option = getSridOption(code);
     if (!option) throw new Error(`Missing EPSG:${code} definition`);

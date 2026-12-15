@@ -72,15 +72,17 @@ export type ZipInspection = {
   hasValidLayer: boolean;
   hasCpg: boolean;
   hasPrj: boolean;
-  detectedEncoding?: EncodingOption;
+  mixedProjections: boolean;
+  detectedEncoding?: TextEncoding;
   detectedSridCode?: SridCode;
   prjText?: string;
 };
 
-export type FeatureCollectionGeometry = FeatureCollection<Geometry>;
-export type FeatureGeometry = Feature<Geometry>;
+export type FeatureCollectionGeometry = FeatureCollection<Geometry | null>;
+export type FeatureGeometry = Feature<Geometry | null>;
 
-export type EncodingOption = "utf-8" | "cp949" | "euc-kr";
+export type TextEncoding = "utf-8" | "cp949" | "euc-kr";
+export type EncodingOption = "auto" | TextEncoding;
 
 export type ParseMode = "full" | "quick";
 

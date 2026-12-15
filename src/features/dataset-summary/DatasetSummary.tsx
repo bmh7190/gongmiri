@@ -6,6 +6,7 @@ import "./dataset-summary.css";
 type DatasetSummaryProps = {
   inspection: ZipInspection;
   featureCount: number;
+  displayedCount: number;
   geometryTypes: string[];
 };
 
@@ -19,11 +20,13 @@ type ComponentStatus = {
 export default function DatasetSummary({
   inspection,
   featureCount,
+  displayedCount,
   geometryTypes,
 }: DatasetSummaryProps) {
   const { t, i18n } = useTranslation();
+  const skipped = inspection.layers.filter((layer) => layer.missingEssential.length);
   const components = useMemo<ComponentStatus[]>(() => {
-    const layers = inspection.layers;
+    const layers = inspection.layers.filter((layer) => !layer.missingEssential.length);
     const everyLayerHas = (key: keyof (typeof layers)[number]) =>
       layers.length > 0 && layers.every((layer) => Boolean(layer[key]));
     const everyLayerHasSpatialIndex = layers.length > 0 && layers.every(
@@ -50,6 +53,9 @@ export default function DatasetSummary({
         <article>
           <span>{t("summary.features")}</span>
           <strong>{featureCount.toLocaleString(i18n.language)}</strong>
+          {displayedCount < featureCount && (
+            <span>{t("summary.sampleSize", { size: displayedCount.toLocaleString(i18n.language) })}</span>
+          )}
         </article>
         <article>
           <span>{t("summary.detectedTypes")}</span>
@@ -58,6 +64,11 @@ export default function DatasetSummary({
           </div>
         </article>
       </div>
+      {skipped.length > 0 && (
+        <small role="status">
+          {t("summary.skippedLayers", { names: skipped.map((layer) => layer.name).join(", ") })}
+        </small>
+      )}
       <div className="dataset-summary__components">
         {components.map((component) => (
           <div

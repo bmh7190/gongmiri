@@ -68,13 +68,16 @@ export default function DatasetControls({
               onEncodingChange(event.target.value as EncodingOption)
             }
           >
+            <option value="auto">
+              {t("dataset.autoEncoding")}{inspection.detectedEncoding && " · " + inspection.detectedEncoding.toUpperCase()}
+            </option>
             <option value="utf-8">UTF-8</option>
             <option value="cp949">CP949</option>
             <option value="euc-kr">EUC-KR</option>
           </select>
       </label>
       <label>
-          <span>{t("dataset.coordinateSystem")}</span>
+          <span>{t(inspection.mixedProjections && !inspection.hasPrj ? "dataset.missingProjection" : "dataset.coordinateSystem")}</span>
           <select
             value={sridOverride ?? "file"}
             disabled={disabled}
@@ -98,7 +101,7 @@ export default function DatasetControls({
             )}
             {SRID_OPTIONS.map((option) => (
               <option key={option.code} value={option.code}>
-                EPSG:{option.code} · {option.name}
+                EPSG:{option.code} · {option.description}
               </option>
             ))}
           </select>

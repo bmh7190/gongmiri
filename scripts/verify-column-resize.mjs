@@ -823,6 +823,10 @@ try {
     });
     chromeProcess.kill();
     await Promise.race([chromeExited, delay(2_000)]);
+    if (chromeProcess.exitCode === null && chromeProcess.signalCode === null) {
+      chromeProcess.kill("SIGKILL");
+      await chromeExited;
+    }
   }
   await rm(temporaryDir, {
     recursive: true,

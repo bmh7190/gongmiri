@@ -4,4 +4,4 @@ import { parseShp } from "shpjs";
 export const parseShapefileGeometries = (
   buffer: ArrayBuffer,
   sourceProjection?: string,
-): Geometry[] => parseShp(buffer, sourceProjection) as Geometry[];
+): (Geometry | null)[] => parseShp(buffer, sourceProjection);

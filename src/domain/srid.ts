@@ -1,109 +1,83 @@
-import type { SridCode, SridOption } from "./types";
+import type { SridCode, SridOption, ZipInspection } from "./types";
 
-const SRID_UNSORTED: SridOption[] = [
-  {
-    code: 4326,
-    name: "EPSG:4326",
-    description: "WGS 84 (경위도)",
-    proj4: "+proj=longlat +datum=WGS84 +no_defs +type=crs",
-  },
-  {
-    code: 3857,
-    name: "EPSG:3857",
-    description: "WGS 84 / Pseudo-Mercator",
-    proj4: "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs +type=crs",
-  },
-  {
-    code: 5174,
-    name: "EPSG:5174",
-    description: "Korea 2000 / West Belt",
-    proj4: "+proj=tmerc +lat_0=38 +lon_0=125 +k=1 +x_0=200000 +y_0=500000 +ellps=GRS80 +units=m +no_defs +type=crs",
-  },
-  {
-    code: 5175,
-    name: "EPSG:5175",
-    description: "Korea 2000 / Central Belt",
-    proj4: "+proj=tmerc +lat_0=38 +lon_0=127 +k=1 +x_0=200000 +y_0=500000 +ellps=GRS80 +units=m +no_defs +type=crs",
-  },
-  {
-    code: 2098,
-    name: "EPSG:2098",
-    description: "Korean 1985 / Modified Korea Central Belt",
-    proj4:
-      "+proj=tmerc +lat_0=38 +lon_0=127.0028902777778 +k=1 +x_0=200000 +y_0=500000 +a=6377397.155 +b=6356078.963342249 +units=m +no_defs +type=crs",
-  },
-  {
-    code: 5179,
-    name: "EPSG:5179",
-    description: "Korea 2000 / Unified CS",
-    proj4: "+proj=tmerc +lat_0=38 +lon_0=127 +k=1 +x_0=200000 +y_0=600000 +ellps=GRS80 +units=m +no_defs +type=crs",
-  },
-  {
-    code: 5181,
-    name: "EPSG:5181",
-    description: "Korea 2000 / West Belt 2010",
-    proj4: "+proj=tmerc +lat_0=38 +lon_0=125 +k=1 +x_0=200000 +y_0=600000 +ellps=GRS80 +units=m +no_defs +type=crs",
-  },
-  {
-    code: 5186,
-    name: "EPSG:5186",
-    description: "Korea 2000 / Central Belt 2010",
-    proj4: "+proj=tmerc +lat_0=38 +lon_0=127 +k=1 +x_0=200000 +y_0=500000 +ellps=GRS80 +units=m +no_defs +type=crs",
-  },
-  {
-    code: 5183,
-    name: "EPSG:5183",
-    description: "Korea 2000 / East Belt 2010",
-    proj4: "+proj=tmerc +lat_0=38 +lon_0=129 +k=1 +x_0=200000 +y_0=600000 +ellps=GRS80 +units=m +no_defs +type=crs",
-  },
-  {
-    code: 5176,
-    name: "EPSG:5176",
-    description: "Korea 2000 / East Belt",
-    proj4: "+proj=tmerc +lat_0=38 +lon_0=129 +k=1 +x_0=200000 +y_0=700000 +ellps=GRS80 +units=m +no_defs +type=crs",
-  },
+// EPSG:5191 (https://epsg.io/5191) uses a local pivot and coordinate-frame rotations.
+// proj4js uses position-vector rotations about the geocentre. Reverse the rotations
+// and translate by T + pivot - (1 + scale) * R * pivot before using +towgs84.
+const KOREAN_1985 = "+ellps=bessel +towgs84=-114.619985,475.962970,675.018329,1.162,-2.347,-1.592,6.342";
+const KGD2002 = "+ellps=GRS80 +towgs84=0,0,0";
+
+function option(code: SridCode, description: string, projection: string): SridOption {
+  return { code, name: `EPSG:${code}`, description, proj4: `${projection} +no_defs +type=crs` };
+}
+
+function belt(code: SridCode, name: string, lon: number, northing: number, datum: string) {
+  return option(code, name,
+    `+proj=tmerc +lat_0=38 +lon_0=${lon} +k=1 +x_0=200000 +y_0=${northing} ${datum} +units=m`);
+}
+
+export const SRID_OPTIONS = [
+  belt(2098, "Korean 1985 / West Belt", 125, 500000, KOREAN_1985),
+  option(3857, "WGS 84 / Pseudo-Mercator",
+    "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null"),
+  option(4326, "WGS 84", "+proj=longlat +datum=WGS84"),
+  belt(5174, "Korean 1985 / Modified Central Belt", 127.002890277778, 500000, KOREAN_1985),
+  belt(5175, "Korean 1985 / Modified Central Belt Jeju", 127.002890277778, 550000, KOREAN_1985),
+  belt(5176, "Korean 1985 / Modified East Belt", 129.002890277778, 500000, KOREAN_1985),
+  option(5179, "KGD2002 / Unified CS",
+    `+proj=tmerc +lat_0=38 +lon_0=127.5 +k=0.9996 +x_0=1000000 +y_0=2000000 ${KGD2002} +units=m`),
+  belt(5181, "KGD2002 / Central Belt", 127, 500000, KGD2002),
+  belt(5183, "KGD2002 / East Belt", 129, 500000, KGD2002),
+  belt(5186, "KGD2002 / Central Belt 2010", 127, 600000, KGD2002),
 ];
 
-export const SRID_OPTIONS: SridOption[] = SRID_UNSORTED.slice().sort(
-  (a, b) => a.code - b.code,
-);
+const byCode = new Map(SRID_OPTIONS.map((item) => [item.code, item]));
+export const getSridOption = (code: SridCode) => byCode.get(code);
 
-const SRID_BY_CODE = new Map(SRID_OPTIONS.map((opt) => [opt.code, opt]));
-
-const SRID_PATTERNS: Record<SridCode, RegExp[]> = {
-  4326: [/4326/, /wgs[_\s]?84/i, /gcs_wgs/i],
-  3857: [/3857/, /pseudo[_\s]?mercator/i, /mercator_auxiliary_sphere/i],
-  5174: [/5174/, /west[_\s]?belt(?![_\s]?2010)/i],
-  5175: [/5175/, /central[_\s]?belt(?![_\s]?2010)/i],
-  2098: [/2098/, /1985/i, /korean[_\s]?1985/i, /modified[_\s]?korea[_\s]?central/i],
-  5179: [/5179/, /korea[_\s]?2000.*central[_\s]?belt(?![_\s]?2010)/i, /tm_mid/i],
-  5181: [/5181/, /west[_\s]?belt[_\s]?2010/i],
-  5186: [/5186/, /central[_\s]?belt[_\s]?2010/i, /korea[_\s]?east[_\s]?sea/i],
-  5183: [/5183/, /east[_\s]?belt[_\s]?2010/i],
-  5176: [/5176/, /east[_\s]?belt(?![_\s]?2010)/i],
-};
-
-export const detectSridFromPrj = (prjText: string): SridCode | undefined => {
-  const normalized = prjText.toLowerCase();
-
-  const epsgMatch = prjText.match(/epsg["']?\s*,\s*["']?(\d{4})["']?/i);
-  if (epsgMatch) {
-    const code = Number(epsgMatch[1]) as SridCode;
-    if (SRID_BY_CODE.has(code)) return code;
+// Only the outer CRS identifies the input. Nested datums, units and axes have their own IDs.
+function rootEpsg(wkt: string): number | undefined {
+  let depth = 0;
+  for (const match of wkt.matchAll(/"(?:""|[^"])*"|(?:AUTHORITY|ID)\s*[\[(]\s*["']EPSG["']\s*,\s*["']?(\d+)\b|[\[\]()]/gi)) {
+    const token = match[0];
+    if (match[1] && depth === 1) return Number(match[1]);
+    if (token === "]" || token === ")") depth--;
+    else if (!token.startsWith('"')) depth++;
   }
-
-  for (const [code, patterns] of Object.entries(SRID_PATTERNS) as [string, RegExp[]][]) {
-    if (patterns.some((pattern) => pattern.test(normalized))) {
-      return Number(code) as SridCode;
-    }
-  }
-
-  if (normalized.includes("transverse_mercator") && normalized.includes("korea")) {
-    return 5179;
-  }
-
   return undefined;
-};
+}
 
-export const getSridOption = (code: SridCode): SridOption | undefined =>
-  SRID_BY_CODE.get(code);
+const normalizeName = (name: string) => name.toLowerCase()
+  .replace(/[\s_/-]+/g, " ").trim()
+  .replace(/^korea 2000 /, "kgd2002 ")
+  .replace(/^(korean 1985 (?:modified )?)korea /, "$1")
+  .replace(/^kgd2002 (?:korea )?unified (?:belt|cs)$/, "kgd2002 unified cs");
+
+export function detectSridFromPrj(prjText: string): SridCode | undefined {
+  const code = rootEpsg(prjText);
+  if (code !== undefined) return byCode.get(code as SridCode)?.code;
+
+  const title = prjText.match(/^\s*(?:PROJCS|PROJCRS|GEOGCS|GEOGCRS|GEODCRS)\s*[\[(]\s*"([^"]+)"/i)?.[1];
+  if (!title) return undefined;
+  const name = normalizeName(title);
+  if (/^(?:gcs )?wgs (?:1984|84)$/.test(name)) {
+    return /^\s*PROJ/i.test(prjText) ? undefined : 4326;
+  }
+  if (name === "wgs 1984 web mercator auxiliary sphere") return 3857;
+  return SRID_OPTIONS.find((item) => normalizeName(item.description) === name)?.code;
+}
+
+// ESRI WKT often omits the datum shift for Korean 1985. Use the same definition
+// in both directions so a file PRJ and a manually selected CRS stay consistent.
+export function projectionFromPrj(text: string): string {
+  const code = detectSridFromPrj(text);
+  if (code === 2098 || code === 5174 || code === 5175 || code === 5176) {
+    return getSridOption(code)!.proj4;
+  }
+  return text;
+}
+
+export function exportProjection(inspection: ZipInspection, override: SridCode | null) {
+  if (inspection.mixedProjections && (!inspection.hasPrj || !override)) return null;
+  if (override) return override === 4326 ? null : getSridOption(override)?.proj4 ?? null;
+  if (!inspection.prjText || inspection.detectedSridCode === 4326) return null;
+  return projectionFromPrj(inspection.prjText);
+}

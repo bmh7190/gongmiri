@@ -1,24 +1,20 @@
 import { parseDbf } from "shpjs";
 import { parseEncodingLabel } from "./inspect-zip";
-import type { EncodingOption } from "./types";
+import type { EncodingOption, TextEncoding } from "./types";
 
 const textEncoder = new TextEncoder();
 
-export const resolveDbfEncoding = (
-  cpg: string | undefined,
-  fallback: EncodingOption,
-): EncodingOption => (cpg ? parseEncodingLabel(cpg) : undefined) ?? fallback;
+export function resolveDbfEncoding(cpg: string | undefined, choice: EncodingOption): TextEncoding {
+  if (choice !== "auto") return choice;
+  return parseEncodingLabel(cpg ?? "") ?? "utf-8";
+}
 
-export const getDbfDecoderLabel = (
-  encoding: EncodingOption,
-): "utf-8" | "euc-kr" => encoding === "utf-8" ? "utf-8" : "euc-kr";
-
-export const parseDbfProperties = (
+export function parseDbfProperties(
   buffer: ArrayBuffer,
   cpg: string | undefined,
-  fallback: EncodingOption,
-): GeoJSON.GeoJsonProperties[] => {
-  const encoding = resolveDbfEncoding(cpg, fallback);
-  const decoderLabel = getDbfDecoderLabel(encoding);
+  choice: EncodingOption,
+): GeoJSON.GeoJsonProperties[] {
+  const encoding = resolveDbfEncoding(cpg, choice);
+  const decoderLabel = encoding === "utf-8" ? "utf-8" : "euc-kr";
   return parseDbf(buffer, textEncoder.encode(decoderLabel));
-};
+}
