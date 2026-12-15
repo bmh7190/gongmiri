@@ -1,11 +1,12 @@
 import { indexZip, isCompleteLayer, readBuffer, readText } from "./zip-layers";
-import { getSridOption, projectionFromPrj, usablePrj } from "./srid";
+import { getSridOption, projectionFromPrj } from "./srid";
+import { usablePrj } from "./prj";
 import { visitGeometry } from "./feature-collection";
 import { parseShapefileGeometries } from "./parse-shapefile";
 import { parseDbfProperties, readDbfHeader } from "./parse-dbf";
-import { prepareParsedDataset, shouldUseQuickMode } from "./prepare-dataset";
-import { QUICK_PREVIEW_LIMIT } from "./quick-preview";
-import { allocateSamples, inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
+import { planDataset } from "./prepare-dataset";
+import { summarizeCollection } from "./summarize-collection";
+import { inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
 import { ParserFailure, type ParseInput, type ParseProgress } from "./parser-protocol";
 import type { FeatureCollectionGeometry, ParsedDataset } from "./types";
 
@@ -37,16 +38,7 @@ export async function parseArchive(
   report({ code: "unzipping", percent: 5 });
   const layers = await readLayers(input.buffer);
   report({ code: "buildingLayers", percent: 12 });
-  const totalFeatures = layers.reduce((sum, layer) => sum + layer.scale.records, 0);
-  const coordinateCount = layers.reduce((sum, layer) => sum + layer.scale.coordinates, 0);
-  const autoQuick = input.allowAutoQuick && shouldUseQuickMode({
-    fileBytes: input.fileBytes, features: totalFeatures, coordinates: coordinateCount,
-  });
-  const mode = autoQuick ? "quick" : input.mode;
-  const preSampled = mode === "quick" && totalFeatures > QUICK_PREVIEW_LIMIT;
-  const targets = preSampled
-    ? allocateSamples(layers.map((layer) => layer.scale.records), QUICK_PREVIEW_LIMIT)
-    : null;
+  const { targets, ...metadata } = planDataset(layers.map(layer => layer.scale), input);
   const manual = input.srid ? getSridOption(input.srid)?.proj4 : undefined;
   const hasMissingPrj = layers.some((layer) => !layer.prj);
   const collection: FeatureCollectionGeometry = { type: "FeatureCollection", features: [] };
@@ -65,7 +57,7 @@ export async function parseArchive(
     if (!projection) throw new ParserFailure("invalidCoordinates", layer.path);
 
     const { records } = layer.scale;
-    const target = targets?.[index] ?? records;
+    const target = targets[index];
     if (!target) {
       recordOffset += records;
       step("layerComplete", 1);
@@ -103,9 +95,7 @@ export async function parseArchive(
   }
 
   report({ code: "summarizing", percent: 93 });
-  const dataset = prepareParsedDataset(collection, input.fileName, mode, {
-    totalFeatures, coordinateCount, preSampled,
-  });
+  const result = summarizeCollection(collection, input.fileName);
   report({ code: "rendering", percent: 98 });
-  return dataset;
+  return { ...metadata, collection, result, displayedFeatures: collection.features.length };
 }

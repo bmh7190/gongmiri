@@ -1,11 +1,7 @@
-import { ensureFeatureIds } from "./feature-collection";
-import { createQuickPreview } from "./quick-preview";
-import { summarizeCollection } from "./summarize-collection";
-import type {
-  FeatureCollectionGeometry,
-  ParseMode,
-  ParsedDataset,
-} from "./types";
+import type { ParseInput } from "./parser-protocol";
+import type { ShapefileScale } from "./quick-shapefile";
+
+export const QUICK_PREVIEW_LIMIT = 25_000;
 
 export const AUTO_QUICK_THRESHOLDS = {
   fileBytes: 100 * 1024 * 1024,
@@ -24,73 +20,36 @@ export const shouldUseQuickMode = (scale: DatasetScale): boolean =>
   || scale.features >= AUTO_QUICK_THRESHOLDS.features
   || scale.coordinates >= AUTO_QUICK_THRESHOLDS.coordinates;
 
-type PrepareDatasetOptions = {
-  fileBytes?: number;
-  allowAutoQuick?: boolean;
-  totalFeatures?: number;
-  coordinateCount?: number;
-  preSampled?: boolean;
-};
-
-const countNestedCoordinates = (coordinates: unknown): number => {
-  if (!Array.isArray(coordinates)) return 0;
-  if (
-    coordinates.length >= 2
-    && typeof coordinates[0] === "number"
-    && typeof coordinates[1] === "number"
-  ) {
-    return 1;
-  }
-  return coordinates.reduce<number>(
-    (total, child) => total + countNestedCoordinates(child),
-    0,
-  );
-};
-
-export const countCollectionCoordinates = (
-  collection: FeatureCollectionGeometry,
-): number => collection.features.reduce((total, feature) => {
-  const geometry = feature.geometry;
-  if (!geometry) return total;
-  if (geometry.type === "GeometryCollection") {
-    return total + geometry.geometries.reduce(
-      (geometryTotal, child) => geometryTotal
-        + (child.type === "GeometryCollection"
-          ? countCollectionCoordinates({
-              type: "FeatureCollection",
-              features: [{ type: "Feature", geometry: child, properties: {} }],
-            })
-          : countNestedCoordinates(child.coordinates)),
-      0,
-    );
-  }
-  return total + countNestedCoordinates(geometry.coordinates);
-}, 0);
-
-export const prepareParsedDataset = (
-  collection: FeatureCollectionGeometry,
-  fileName: string,
-  requestedMode: ParseMode,
-  options: PrepareDatasetOptions = {},
-): ParsedDataset => {
-  const normalized = ensureFeatureIds(collection);
-  const totalFeatures = options.totalFeatures ?? normalized.features.length;
-  const coordinateCount = options.coordinateCount ?? countCollectionCoordinates(normalized);
-  const autoQuick = Boolean(options.allowAutoQuick) && shouldUseQuickMode({
-    fileBytes: options.fileBytes ?? 0,
-    features: totalFeatures,
-    coordinates: coordinateCount,
+// Apportion the shared preview budget, reserving one row per non-empty layer when possible.
+export function allocateSamples(counts: number[], limit: number): number[] {
+  const total = counts.reduce((sum, count) => sum + count, 0);
+  if (total <= limit) return counts;
+  const active = counts.filter((count) => count > 0).length;
+  const minimum = active <= limit ? 1 : 0;
+  const remaining = limit - minimum * active;
+  const population = total - minimum * active;
+  let seen = 0;
+  let assigned = 0;
+  return counts.map((count) => {
+    if (!count) return 0;
+    seen += count - minimum;
+    const cumulative = Math.floor(seen * remaining / population);
+    const share = minimum + cumulative - assigned;
+    assigned = cumulative;
+    return share;
   });
-  const mode: ParseMode = autoQuick ? "quick" : requestedMode;
-  const displayed = mode === "quick" && !options.preSampled
-    ? createQuickPreview(normalized)
-    : normalized;
-  return {
-    collection: displayed,
-    result: summarizeCollection(displayed, fileName),
-    totalFeatures,
-    displayedFeatures: displayed.features.length,
-    coordinateCount,
-    mode,
-  };
-};
+}
+
+// This is the only mode and sample decision. The parser keeps original record IDs.
+export function planDataset(
+  layers: ShapefileScale[],
+  { mode: requested, allowAutoQuick, fileBytes }: Pick<ParseInput, "mode" | "allowAutoQuick" | "fileBytes">,
+) {
+  const counts = layers.map(layer => layer.records);
+  const totalFeatures = counts.reduce((sum, count) => sum + count, 0);
+  const coordinateCount = layers.reduce((sum, layer) => sum + layer.coordinates, 0);
+  const scale = { fileBytes, features: totalFeatures, coordinates: coordinateCount };
+  const mode = allowAutoQuick && shouldUseQuickMode(scale) ? "quick" : requested;
+  const targets = mode === "quick" ? allocateSamples(counts, QUICK_PREVIEW_LIMIT) : counts;
+  return { mode, totalFeatures, coordinateCount, targets };
+}

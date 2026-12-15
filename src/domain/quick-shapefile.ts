@@ -78,26 +78,6 @@ export const inspectShapefileScale = (
   return { records, coordinates };
 };
 
-// Apportion the shared preview budget, reserving one row per non-empty layer when possible.
-export function allocateSamples(counts: number[], limit: number): number[] {
-  const total = counts.reduce((sum, count) => sum + count, 0);
-  if (total <= limit) return counts;
-  const active = counts.filter((count) => count > 0).length;
-  const minimum = active <= limit ? 1 : 0;
-  const remaining = limit - minimum * active;
-  const population = total - minimum * active;
-  let seen = 0;
-  let assigned = 0;
-  return counts.map((count) => {
-    if (!count) return 0;
-    seen += count - minimum;
-    const cumulative = Math.floor(seen * remaining / population);
-    const share = minimum + cumulative - assigned;
-    assigned = cumulative;
-    return share;
-  });
-}
-
 export const createSampleIndices = (
   total: number,
   target: number,

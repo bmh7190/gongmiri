@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { inspectZipEntries } from "../../domain/inspect-zip";
 import { ParserFailure, type ParseInput, type ParseProgress, type ParseSettings } from "../../domain/parser-protocol";
 import type { ParsedDataset, ZipInspection } from "../../domain/types";
 import type { InvalidZipIssue } from "../../features/invalid-zip/InvalidZipDialog";
@@ -58,7 +57,9 @@ export function useDataset() {
     }
     setState({ phase: "reading" });
     try {
-      const buffer = await file.arrayBuffer();
+      const [buffer, { inspectZipEntries }] = await Promise.all([
+        file.arrayBuffer(), import("../../domain/inspect-zip"),
+      ]);
       if (signal.aborted) return;
       const inspection = await inspectZipEntries(buffer);
       if (signal.aborted) return;
