@@ -9,29 +9,30 @@ export function resolveDbfEncoding(cpg: string | undefined, choice: EncodingOpti
 export function readDbfHeader(buffer: ArrayBuffer) {
   if (buffer.byteLength < 33) throw new Error("invalidDbfHeader");
   const view = new DataView(buffer);
-  const records = view.getUint32(4, true);
+  const physicalRecordCount = view.getUint32(4, true);
   const headerBytes = view.getUint16(8, true);
   const recordBytes = view.getUint16(10, true);
-  if (headerBytes < 33 || recordBytes < 1 || headerBytes + records * recordBytes > buffer.byteLength) {
+  if (headerBytes < 33 || recordBytes < 1 || headerBytes + physicalRecordCount * recordBytes > buffer.byteLength) {
     throw new Error("invalidDbfHeader");
   }
-  return { records, headerBytes, recordBytes };
+  return { physicalRecordCount, headerBytes, recordBytes };
 }
 
 export function indexDbf(buffer: ArrayBuffer) {
-  const { records, headerBytes, recordBytes } = readDbfHeader(buffer);
+  const { physicalRecordCount, headerBytes, recordBytes } = readDbfHeader(buffer);
   const bytes = new Uint8Array(buffer);
   const isDeleted = (row: number) => bytes[headerBytes + row * recordBytes] === 0x2a;
   // Leave ordinary files on the contiguous path without allocating an index per row.
   let activeIndices: number[] | undefined;
-  for (let row = 0; row < records; row++) {
+  for (let row = 0; row < physicalRecordCount; row++) {
     if (isDeleted(row)) {
       activeIndices ??= Array.from({ length: row }, (_, i) => i);
     } else {
       activeIndices?.push(row);
     }
   }
-  return { bytes, records, headerBytes, recordBytes, activeIndices, isDeleted };
+  const activeRecordCount = activeIndices?.length ?? physicalRecordCount;
+  return { bytes, physicalRecordCount, activeRecordCount, headerBytes, recordBytes, activeIndices, isDeleted };
 }
 
 function calendarDate(text: string) {
@@ -54,8 +55,8 @@ function decimalKey(text: string) {
 }
 
 // Scan every active record, including those outside the Quick sample.
-function needsNumericText(records: number, raw: (row: number) => string): boolean {
-  for (let row = 0; row < records; row++) {
+function needsNumericText(activeRecordCount: number, raw: (row: number) => string): boolean {
+  for (let row = 0; row < activeRecordCount; row++) {
     const text = raw(row);
     if (text.length < 16) continue;
     const value = Number(text);
@@ -128,9 +129,9 @@ export function parseDbfProperties(
   choice: EncodingOption,
   selectedIndices?: readonly number[],
 ): Record<string, unknown>[] {
-  const { bytes, records, headerBytes, recordBytes, activeIndices, isDeleted } =
+  const { bytes, physicalRecordCount, activeRecordCount, headerBytes, recordBytes, activeIndices, isDeleted } =
     source instanceof ArrayBuffer ? indexDbf(source) : source;
-  if (selectedIndices?.some(row => !Number.isInteger(row) || row < 0 || row >= records || isDeleted(row))) {
+  if (selectedIndices?.some(row => !Number.isInteger(row) || row < 0 || row >= physicalRecordCount || isDeleted(row))) {
     throw new Error("invalidDbfRecord");
   }
   const encoding = resolveDbfEncoding(cpg, choice);
@@ -142,14 +143,14 @@ export function parseDbfProperties(
   const names = uniqueFieldNames(fields.map(field => field.name));
   // Keep physical row positions aligned with SHP records, including null shapes.
   const indices = selectedIndices ?? activeIndices;
-  const length = indices?.length ?? records;
+  const length = selectedIndices?.length ?? activeRecordCount;
   const rows: Record<string, unknown>[] = Array.from({ length }, () => Object.create(null));
   for (const [index, { type, width, offset }] of fields.entries()) {
     const name = names[index];
     const raw = (row: number) => read(headerBytes + row * recordBytes + offset, width);
     const numeric = type === "N" || type === "F" || type === "O";
     const preserveText = numeric && width >= 16 && needsNumericText(
-      activeIndices?.length ?? records, row => raw(activeIndices?.[row] ?? row),
+      activeRecordCount, row => raw(activeIndices?.[row] ?? row),
     );
     for (let i = 0; i < rows.length; i++) {
       const text = raw(indices?.[i] ?? i);

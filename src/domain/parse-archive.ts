@@ -18,12 +18,15 @@ async function readLayers(buffer: ArrayBuffer) {
     const shx = await readBuffer(entry.shx);
     const dbf = indexDbf(await readBuffer(entry.dbf));
     const scale = inspectShapefileScale(shp, shx, entry.path, dbf.isDeleted);
-    if (dbf.records !== scale.records) {
+    if (dbf.physicalRecordCount !== scale.physicalRecordCount) {
       throw new ParserFailure("parseFailed");
     }
     layers.push({
       shp, shx, dbf,
-      scale: { records: dbf.activeIndices?.length ?? scale.records, coordinates: scale.coordinates },
+      scale: {
+        activeRecordCount: dbf.activeRecordCount,
+        activeCoordinateCount: scale.activeCoordinateCount,
+      },
       path: entry.path,
       prj: usablePrj(await readText(entry.prj)),
       cpg: await readText(entry.cpg),
@@ -40,12 +43,12 @@ export async function parseArchive(
   report({ code: "unzipping", percent: 5 });
   const layers = await readLayers(input.buffer);
   report({ code: "buildingLayers", percent: 12 });
-  const { targets, ...metadata } = planDataset(layers.map(layer => layer.scale), input);
+  const { targetRecordCounts, ...metadata } = planDataset(layers.map(layer => layer.scale), input);
   const manual = input.srid ? getSridOption(input.srid)?.proj4 : undefined;
   const hasMissingPrj = layers.some((layer) => !layer.prj);
   const collection: FeatureCollectionGeometry = { type: "FeatureCollection", features: [] };
 
-  let recordOffset = 0;
+  let physicalRecordOffset = 0;
   for (const [index, layer] of layers.entries()) {
     const step = (code: ParseProgress["code"], fraction: number) => report({
       code, currentLayer: index + 1, totalLayers: layers.length,
@@ -59,21 +62,23 @@ export async function parseArchive(
     if (!projection) throw new ParserFailure("invalidCoordinates", layer.path);
 
     // IDs span physical rows, even when the entire layer was marked deleted.
-    const { records, activeIndices } = layer.dbf;
-    const target = targets[index];
-    if (!target) {
-      recordOffset += records;
+    const { physicalRecordCount, activeIndices } = layer.dbf;
+    const firstFeatureId = physicalRecordOffset + 1;
+    physicalRecordOffset += physicalRecordCount;
+
+    const targetRecordCount = targetRecordCounts[index];
+    if (!targetRecordCount) {
       step("layerComplete", 1);
       continue;
     }
-    const sample = target < records
-      ? sampleShapefileLayer(layer.shp, layer.shx, target, activeIndices)
+    const sample = targetRecordCount < physicalRecordCount
+      ? sampleShapefileLayer(layer.shp, layer.shx, targetRecordCount, activeIndices)
       : undefined;
     step("reprojecting", 0.15);
     const geometries = parseShapefileGeometries(sample?.shp ?? layer.shp, projection);
     step("parsingAttributes", 0.55);
     const rows = parseDbfProperties(layer.dbf, layer.cpg, input.encoding, sample?.selectedIndices);
-    if (geometries.length !== (sample?.selectedIndices.length ?? records) || rows.length !== geometries.length) {
+    if (geometries.length !== targetRecordCount || rows.length !== targetRecordCount) {
       throw new ParserFailure("parseFailed");
     }
 
@@ -88,12 +93,11 @@ export async function parseArchive(
       if (geometry) visitGeometry(geometry, checkCoordinates);
       collection.features.push({
         type: "Feature",
-        id: recordOffset + (sample?.selectedIndices[row] ?? row) + 1,
+        id: firstFeatureId + (sample?.selectedIndices[row] ?? row),
         geometry,
         properties: rows[row] ?? {},
       });
     });
-    recordOffset += records;
     step("layerComplete", 1);
   }
 

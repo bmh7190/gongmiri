@@ -1,5 +1,4 @@
 import type { ParseInput } from "./parser-protocol";
-import type { ShapefileScale } from "./quick-shapefile";
 
 export const QUICK_PREVIEW_LIMIT = 25_000;
 
@@ -40,16 +39,21 @@ export function allocateSamples(counts: number[], limit: number): number[] {
   });
 }
 
+type LayerScale = {
+  activeRecordCount: number;
+  activeCoordinateCount: number;
+};
+
 // This is the only mode and sample decision. The parser keeps original record IDs.
 export function planDataset(
-  layers: ShapefileScale[],
+  layers: LayerScale[],
   { mode: requested, allowAutoQuick, fileBytes }: Pick<ParseInput, "mode" | "allowAutoQuick" | "fileBytes">,
 ) {
-  const counts = layers.map(layer => layer.records);
+  const counts = layers.map(layer => layer.activeRecordCount);
   const totalFeatures = counts.reduce((sum, count) => sum + count, 0);
-  const coordinateCount = layers.reduce((sum, layer) => sum + layer.coordinates, 0);
+  const coordinateCount = layers.reduce((sum, layer) => sum + layer.activeCoordinateCount, 0);
   const scale = { fileBytes, features: totalFeatures, coordinates: coordinateCount };
   const mode = allowAutoQuick && shouldUseQuickMode(scale) ? "quick" : requested;
-  const targets = mode === "quick" ? allocateSamples(counts, QUICK_PREVIEW_LIMIT) : counts;
-  return { mode, totalFeatures, coordinateCount, targets };
+  const targetRecordCounts = mode === "quick" ? allocateSamples(counts, QUICK_PREVIEW_LIMIT) : counts;
+  return { mode, totalFeatures, coordinateCount, targetRecordCounts };
 }

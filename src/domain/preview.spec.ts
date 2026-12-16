@@ -3,7 +3,7 @@ import { createFeatureLookup } from "./feature-collection";
 import { collection as makeCollection, createShapefileLayer } from "./test-fixtures";
 import { allocateSamples, planDataset, shouldUseQuickMode } from "./prepare-dataset";
 import { parseShapefileGeometries } from "./parse-shapefile";
-import { parseDbfProperties } from "./parse-dbf";
+import { indexDbf, parseDbfProperties } from "./parse-dbf";
 import { createSampleIndices, inspectShapefileScale, sampleShapefileLayer } from "./quick-shapefile";
 import type { FeatureCollectionGeometry } from "./types";
 import { buildPointSizeStops, extractPointCollection } from "./visualization";
@@ -48,14 +48,35 @@ it("reuses the numeric summary and skips constant columns", () => {
 });
 
 describe("quick previews", () => {
+  it("selects active records by their physical row numbers", async () => {
+    const { shp, shx, dbf } = await createShapefileLayer(makeCollection(6));
+    const header = new DataView(dbf);
+    const start = header.getUint16(8, true);
+    const stride = header.getUint16(10, true);
+    for (const row of [0, 3]) header.setUint8(start + row * stride, 0x2a);
+
+    const index = indexDbf(dbf);
+    expect(inspectShapefileScale(shp, shx, "points", index.isDeleted))
+      .toEqual({ physicalRecordCount: 6, activeCoordinateCount: 4 });
+    expect(index.activeRecordCount).toBe(4);
+    expect(index.activeIndices).toEqual([1, 2, 4, 5]);
+    const sample = sampleShapefileLayer(shp, shx, 2, index.activeIndices);
+    expect(sample.selectedIndices).toEqual([1, 4]);
+    expect(parseDbfProperties(index, undefined, "auto", sample.selectedIndices).map(row => row.value))
+      .toEqual([1, 4]);
+  });
+
   it("samples the requested number across the full collection", () => {
     expect(createSampleIndices(30, 10)).toEqual([0, 3, 6, 9, 12, 15, 18, 21, 24, 27]);
   });
 
   it("applies the same Quick budget across layers and preserves original totals", () => {
-    const sizes = [{ records: 29999, coordinates: 50000 }, { records: 1, coordinates: 0 }];
+    const sizes = [
+      { activeRecordCount: 29999, activeCoordinateCount: 50000 },
+      { activeRecordCount: 1, activeCoordinateCount: 0 },
+    ];
     const result = planDataset(sizes, { mode: "quick", allowAutoQuick: false, fileBytes: 1 });
-    expect(result).toEqual({ mode: "quick", totalFeatures: 30000, coordinateCount: 50000, targets: [24999, 1] });
+    expect(result).toEqual({ mode: "quick", totalFeatures: 30000, coordinateCount: 50000, targetRecordCounts: [24999, 1] });
   });
 
   it("checks each threshold independently", () => {
@@ -66,7 +87,7 @@ describe("quick previews", () => {
   });
 
   it("applies automatic Quick only when initial auto selection is allowed", () => {
-    const sizes = [{ records: 3, coordinates: 3 }];
+    const sizes = [{ activeRecordCount: 3, activeCoordinateCount: 3 }];
     const input = { mode: "full", fileBytes: 100 * 1024 * 1024 } as const;
     const auto = planDataset(sizes, { ...input, allowAutoQuick: true });
     const manual = planDataset(sizes, { ...input, allowAutoQuick: false });
@@ -77,8 +98,8 @@ describe("quick previews", () => {
   it("samples SHP and matching DBF records before geometry parsing", async () => {
     const layer = await createShapefileLayer(makeCollection(100));
     expect(inspectShapefileScale(layer.shp, layer.shx)).toEqual({
-      records: 100,
-      coordinates: 100,
+      physicalRecordCount: 100,
+      activeCoordinateCount: 100,
     });
 
     const sampled = sampleShapefileLayer(layer.shp, layer.shx, 10);
