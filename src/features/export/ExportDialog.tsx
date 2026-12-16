@@ -98,7 +98,7 @@ export default function ExportDialog({
           </button>
         </header>
 
-        <div className="react-export-dialog__body">
+        <fieldset className="react-export-dialog__body" disabled={isExporting} aria-labelledby="export-dialog-title">
           <div className="react-export-dialog__format" role="group" aria-label={t("export.format")}>
             {(["csv", "geojson"] as const).map((nextFormat) => (
               <button
@@ -148,7 +148,7 @@ export default function ExportDialog({
           {exportError && (
             <p className="react-export-dialog__error" role="alert">{t("export.failed")}</p>
           )}
-        </div>
+        </fieldset>
 
         <footer className="react-export-dialog__footer">
           <div>
