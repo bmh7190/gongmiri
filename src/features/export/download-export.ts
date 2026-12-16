@@ -1,9 +1,11 @@
 import type { ExportFormat } from "../../domain/export-protocol";
 import type { ParseMode } from "../../domain/types";
+import type { ExportScope } from "./export-scope";
 
-export function exportFileName(fileName: string, mode: ParseMode, format: ExportFormat) {
+export function exportFileName(fileName: string, mode: ParseMode, format: ExportFormat, scope: ExportScope = "all") {
   const base = fileName.replace(/\.zip$/i, "") || "gongmiri";
-  return `${base}-${mode === "quick" ? "sample" : "all"}.${format}`;
+  const suffix = mode === "quick" ? (scope === "all" ? "sample" : `sample-${scope}`) : scope;
+  return `${base}-${suffix}.${format}`;
 }
 
 export function downloadExport(content: ArrayBuffer, fileName: string, format: ExportFormat) {

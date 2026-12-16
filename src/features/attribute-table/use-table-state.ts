@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { SortColumn } from "react-data-grid";
 import type { ColumnStat, FeatureCollectionGeometry } from "../../domain/types";
+import { useCheckedRows } from "./use-checked-rows";
 import { useAttributeQuery } from "./use-attribute-query";
 import { reconcileLayout, resolveLayout, updateLayout, type ColumnAction, type ColumnLayout } from "./column-layout";
 
@@ -18,6 +19,7 @@ export function useTableState(columns?: ColumnStat[], collection?: FeatureCollec
     [columns, collection],
   );
   const query = useAttributeQuery(collection, columnOrder, columns);
+  const checked = useCheckedRows(query.result);
   const layout = useMemo(() => reconcileLayout(savedLayout, columnOrder), [savedLayout, columnOrder]);
   const { visible, pins } = useMemo(() => resolveLayout(layout), [layout]);
   const dispatch = useCallback((action: ColumnAction) => {
@@ -30,5 +32,5 @@ export function useTableState(columns?: ColumnStat[], collection?: FeatureCollec
   );
   const onSortColumnsChange = useCallback((next: SortColumn[]) => setSort(next.at(-1)), []);
 
-  return { query, columnOrder, layout, dispatch, visible, pins, sortColumns, onSortColumnsChange };
+  return { query, checked, columnOrder, layout, dispatch, visible, pins, sortColumns, onSortColumnsChange };
 }

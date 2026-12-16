@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { DataGrid } from "react-data-grid";
+import { DataGrid, type RenderCellProps } from "react-data-grid";
 import "react-data-grid/lib/styles.css";
 import AttributeSearch from "./AttributeSearch";
 import ColumnManager from "./ColumnManager";
@@ -36,7 +36,22 @@ export default function AttributeTable({
   const { gridRef, sectionRef } = useContainedGridInteraction(GRID_ROW_HEIGHT);
 
   const { sourceRows, sortedRows } = useGridRows(table.query.result, sortColumns);
-  const gridColumns = useGridColumns(sourceRows, table, t("table.unnamed"));
+  const { ids, toggle } = table.checked;
+  const renderRowNumber = useCallback(({ row, rowIdx, tabIndex }: RenderCellProps<AttributeRow>) => (
+    <span className="react-table__check">
+      <input
+        type="checkbox"
+        tabIndex={tabIndex}
+        aria-label={t("table.checkRow", { number: rowIdx + 1 })}
+        checked={ids.has(row.id)}
+        onMouseDown={event => event.preventDefault()}
+        onClick={event => event.stopPropagation()}
+        onChange={() => toggle(row.id)}
+      />
+      {rowIdx + 1}
+    </span>
+  ), [ids, toggle, t]);
+  const gridColumns = useGridColumns(sourceRows, table, t("table.unnamed"), renderRowNumber);
 
   const handleGridColumnReorder = useCallback((from: string, to: string) => {
     dispatch({ type: "move", from, to });
@@ -64,6 +79,7 @@ export default function AttributeTable({
               aria-label={t("export.open")}
               aria-controls="export-dialog"
               aria-expanded={exportOpen}
+              disabled={table.query.pending || Boolean(table.query.error)}
               title={t("export.open")}
               onClick={(event) => onExport(event.currentTarget, visible)}
             >

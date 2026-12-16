@@ -1,16 +1,17 @@
 import { useTranslation } from "react-i18next";
 import ModalDialog from "../../shared/ModalDialog";
 import ExportFieldPicker from "./ExportFieldPicker";
+import type { ExportScope } from "./export-scope";
 import type { CoordinateTarget } from "./export-request";
 import { useExportForm, type ExportFormOptions } from "./use-export-form";
 import "./export-dialog.css";
 
 export default function ExportDialog(props: ExportFormOptions) {
-  const { collection, parseMode, sourceProjection } = props;
+  const { collection, filtered, checked = [], parseMode, sourceProjection } = props;
   const { t, i18n } = useTranslation();
   const {
     format, changeFormat, coordinateTarget, setCoordinateTarget, fields, dispatch,
-    outputFileName, isExporting, canSave, exportError, requestClose, saveExport,
+    scope, changeScope, rowCount, outputFileName, isExporting, canSave, exportError, requestClose, saveExport,
   } = useExportForm(props);
 
   function projectionLabel() {
@@ -34,7 +35,7 @@ export default function ExportDialog(props: ExportFormOptions) {
         <header className="react-export-dialog__header">
           <div>
             <h2 id="export-dialog-title">{t("export.title")}</h2>
-            <p>{t("export.count", { count: collection.features.length.toLocaleString(i18n.language) })}</p>
+            <p>{t("export.count", { count: rowCount.toLocaleString(i18n.language) })}</p>
           </div>
           <button
             type="button"
@@ -63,6 +64,26 @@ export default function ExportDialog(props: ExportFormOptions) {
           <p className="react-export-dialog__description">
             {t(format === "csv" ? "export.csvDescription" : "export.geojsonDescription")}
           </p>
+
+          <label className="react-export-dialog__setting">
+            <span>{t("export.scope")}</span>
+            <select name="scope" value={scope} onChange={event => changeScope(event.target.value as ExportScope)}>
+              <option value="all">
+                {t("export.allRows")} ({collection.features.length.toLocaleString(i18n.language)})
+              </option>
+              {filtered && (
+                <option value="filtered">
+                  {t("export.filteredRows")} ({filtered.features.length.toLocaleString(i18n.language)})
+                </option>
+              )}
+              <option value="selected" disabled={!props.checked}>
+                {t("export.selectedRows")} ({checked.length.toLocaleString(i18n.language)})
+              </option>
+            </select>
+          </label>
+          {rowCount === 0 && (
+            <p className="react-export-dialog__warning" role="status">{t("export.noRows")}</p>
+          )}
 
           {format === "geojson" ? (
             <label className="react-export-dialog__setting">

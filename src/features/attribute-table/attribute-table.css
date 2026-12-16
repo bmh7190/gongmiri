@@ -202,6 +202,43 @@
   font-family: inherit;
   font-size: 12px;
 }
+.react-table__check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.react-table__check input { flex: none; margin: 0; width: 15px; height: 15px; accent-color: var(--color-primary); }
+.react-table__counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  gap: 6px;
+}
+.react-table__selection-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  color: var(--color-text);
+  padding: 3px 8px;
+  font-size: 12px;
+}
+.react-table__selection-count button {
+  min-height: 26px;
+  border: 0;
+  padding: 4px;
+  color: var(--color-primary);
+  font-weight: 600;
+  background: transparent;
+  cursor: pointer;
+}
 .react-table__grid .rdg-header-row { color: var(--color-text); }
 .react-table__grid .rdg-cell { padding-inline: 10px; }
 .react-table__grid .rdg-row { cursor: pointer; }

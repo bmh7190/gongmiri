@@ -23,7 +23,7 @@ export async function checkExport(cdp) {
     await visible(".react-export-dialog[open]");
     if (format === "geojson") {
       await click(".react-export-dialog__format button:last-child");
-      await visible(".react-export-dialog__setting select");
+      await visible('.react-export-dialog__setting option[value="wgs84"]');
     }
     // Inspect the pending render before the worker can deliver its next message.
     const pending = await cdp.evaluate(`(async () => {
@@ -41,6 +41,7 @@ export async function checkExport(cdp) {
     return cdp.evaluate("window.exportResult");
   }
 
+  assert.ok(await cdp.evaluate('Boolean(document.querySelector(".react-column-warnings li"))'));
   const csv = await save("csv");
   assert.equal(csv.fileName, "browser-fixture-all.csv");
   const lines = csv.text.split("\r\n");
@@ -52,6 +53,7 @@ export async function checkExport(cdp) {
   await click(".dataset-controls__mode button:first-of-type");
   await visible(".dataset-controls__mode button:first-of-type.is-active:not(:disabled)");
   await visible(".react-table__grid");
+  assert.ok(await cdp.evaluate('Boolean(document.querySelector(".react-columns-note"))'));
   const geo = await save("geojson");
   assert.equal(geo.fileName, "browser-fixture-sample.geojson");
   const { features } = JSON.parse(geo.text);

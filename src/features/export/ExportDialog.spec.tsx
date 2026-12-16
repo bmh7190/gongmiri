@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { messages } from "../../locales/messages";
 import { exportProjection, getSridOption, type ExportProjection } from "../../domain/srid";
 import type { FeatureCollectionGeometry } from "../../domain/types";
+import type { ExportFormOptions } from "./use-export-form";
 import ExportDialog from "./ExportDialog";
 
 const source: FeatureCollectionGeometry = {
@@ -33,6 +34,7 @@ const renderDialog = async (
   initialFormat: "csv" | "geojson",
   fields = ["score", "name"],
   sourceProjection: ExportProjection = { kind: "available", projection: getSridOption(5179)!.proj4, code: 5179 },
+  subsets: Pick<ExportFormOptions, "filtered" | "checked"> = {},
 ) => {
   const i18n = await createI18n();
   return renderToStaticMarkup(
@@ -45,6 +47,7 @@ const renderDialog = async (
         allFields={["name", "score"]}
         defaultFields={fields}
         initialFormat={initialFormat}
+        {...subsets}
         onClose={() => {}}
       />
     </I18nextProvider>,
@@ -96,9 +99,20 @@ describe("ExportDialog", () => {
     expect(html).toContain("UTF-8 with BOM");
     expect(html).toContain("Save CSV");
     expect(html).toContain("Included fields 2/2");
-    expect(html).not.toContain("Export scope");
-    expect(html).not.toContain("Selected features");
+    expect(html).toContain("Export scope");
+    expect(html).toContain("Checked rows in results");
+    expect(html).toMatch(/<option [^>]*value="selected"[^>]*disabled/);
     expect(html).not.toContain("GeoJSON coordinates");
+  });
+
+  it.each(["selected", "filtered"] as const)("prevents a zero-row %s export from expanding to all rows", async scope => {
+    const subsets = scope === "selected"
+      ? { checked: [] }
+      : { filtered: { ...source, features: [] } };
+    const html = await renderDialog("csv", ["name"], undefined, subsets);
+    expect(html).toContain("No rows to save.");
+    expect(html).toMatch(/class="is-primary" disabled/);
+    expect(html).toContain(`sample-${scope}.csv`);
   });
 
   it("shows coordinate controls only for GeoJSON", async () => {

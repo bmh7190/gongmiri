@@ -22,6 +22,7 @@ export function useGridColumns(
   sourceRows: readonly AttributeRow[],
   { columnOrder, visible, pins }: TableState,
   unnamedColumn: string,
+  renderRowNumber: GridColumn<AttributeRow>["renderCell"],
 ) {
   const widths = useMemo(() => estimateColumnWidths(sourceRows, columnOrder), [sourceRows, columnOrder]);
   return useMemo<readonly GridColumn<AttributeRow>[]>(() => {
@@ -30,14 +31,14 @@ export function useGridColumns(
     const counter: GridColumn<AttributeRow> = {
       key: counterKey,
       name: "",
-      width: 54,
-      minWidth: 54,
-      maxWidth: 54,
+      width: 92,
+      minWidth: 92,
+      maxWidth: 92,
       frozen: "start",
       resizable: false,
       sortable: false,
       draggable: false,
-      renderCell: ({ rowIdx }) => rowIdx + 1,
+      renderCell: renderRowNumber,
     };
     const attributes = visible.map<GridColumn<AttributeRow>>((id) => ({
       key: id,
@@ -51,5 +52,5 @@ export function useGridColumns(
       renderCell: ({ row }) => formatCell(row.properties[id]),
     }));
     return [counter, ...attributes];
-  }, [columnOrder, widths, visible, pins, unnamedColumn]);
+  }, [columnOrder, widths, visible, pins, unnamedColumn, renderRowNumber]);
 }
