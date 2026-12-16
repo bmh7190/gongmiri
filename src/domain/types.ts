@@ -67,6 +67,11 @@ export type SridOption = {
   proj4: string;
 };
 
+export type InvalidZipIssue = {
+  fileName: string;
+  layers: ZipLayerStatus[];
+};
+
 export type ZipInspection = {
   layers: ZipLayerStatus[];
   hasValidLayer: boolean;

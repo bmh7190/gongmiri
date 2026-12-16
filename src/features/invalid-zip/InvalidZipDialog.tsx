@@ -1,12 +1,7 @@
 import { useTranslation } from "react-i18next";
-import type { ZipLayerStatus } from "../../domain/types";
+import type { InvalidZipIssue } from "../../domain/types";
 import ModalDialog from "../../shared/ModalDialog";
 import "./invalid-zip-dialog.css";
-
-export type InvalidZipIssue = {
-  fileName: string;
-  layers: ZipLayerStatus[];
-};
 
 type InvalidZipDialogProps = {
   issue: InvalidZipIssue;
