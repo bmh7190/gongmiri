@@ -1,8 +1,8 @@
 import { ParserFailure } from "./parser-protocol";
 
 export type ShapefileScale = {
-  records: number;
-  coordinates: number;
+  physicalRecordCount: number;
+  activeCoordinateCount: number;
 };
 
 export type SampledShapefileLayer = {
@@ -14,7 +14,7 @@ const SHAPE_TYPE_POINT = new Set([1, 11, 21]);
 const SHAPE_TYPE_LINE_OR_POLYGON = new Set([3, 5, 13, 15, 23, 25]);
 const SHAPE_TYPE_MULTIPOINT = new Set([8, 18, 28]);
 
-const recordCount = (shx: ArrayBuffer): number =>
+const readPhysicalRecordCount = (shx: ArrayBuffer): number =>
   Math.max(0, Math.floor((shx.byteLength - 100) / 8));
 
 const recordLocation = (
@@ -60,32 +60,34 @@ export const inspectShapefileScale = (
   if ((shx.byteLength - 100) % 8 || shpView.getInt32(32, true) !== shxView.getInt32(32, true)) {
     throw new ParserFailure("invalidIndex", layer);
   }
-  const records = recordCount(shx);
-  let coordinates = 0;
+  const physicalRecordCount = readPhysicalRecordCount(shx);
+  let activeCoordinateCount = 0;
   let expectedOffset = 100;
-  for (let index = 0; index < records; index += 1) {
+  for (let index = 0; index < physicalRecordCount; index += 1) {
     const { offset, contentBytes } = recordLocation(shxView, index);
     // Confirm the row identity before using the SHX offset to pair geometry and attributes.
     if (offset !== expectedOffset || contentBytes < 4 || offset + 8 + contentBytes > shp.byteLength ||
       shpView.getInt32(offset) !== index + 1 || shpView.getInt32(offset + 4) * 2 !== contentBytes) {
       throw new ParserFailure("invalidIndex", layer);
     }
-    if (!isDeleted?.(index)) coordinates += recordCoordinateCount(shpView, offset, contentBytes);
+    if (!isDeleted?.(index)) activeCoordinateCount += recordCoordinateCount(shpView, offset, contentBytes);
     expectedOffset = offset + 8 + contentBytes;
   }
   if (expectedOffset !== shp.byteLength) throw new ParserFailure("invalidIndex", layer);
-  return { records, coordinates };
+  return { physicalRecordCount, activeCoordinateCount };
 };
 
 export const createSampleIndices = (
-  total: number,
-  target: number,
+  availableRecordCount: number,
+  targetRecordCount: number,
 ): number[] => {
-  if (total <= 0 || target <= 0) return [];
-  if (total <= target) return Array.from({ length: total }, (_, index) => index);
-  const stride = total / target;
+  if (availableRecordCount <= 0 || targetRecordCount <= 0) return [];
+  if (availableRecordCount <= targetRecordCount) {
+    return Array.from({ length: availableRecordCount }, (_, index) => index);
+  }
+  const stride = availableRecordCount / targetRecordCount;
   return Array.from(
-    { length: target },
+    { length: targetRecordCount },
     (_, sampleIndex) => Math.floor(sampleIndex * stride),
   );
 };
@@ -97,8 +99,8 @@ const sampleShp = (
 ): ArrayBuffer => {
   const source = new Uint8Array(shp);
   const shxView = new DataView(shx);
-  const records = selectedIndices.map((index) => recordLocation(shxView, index));
-  const totalBytes = 100 + records.reduce(
+  const recordLocations = selectedIndices.map((index) => recordLocation(shxView, index));
+  const totalBytes = 100 + recordLocations.reduce(
     (total, record) => total + 8 + record.contentBytes,
     0,
   );
@@ -107,7 +109,7 @@ const sampleShp = (
   const outputView = new DataView(output.buffer);
   outputView.setInt32(24, totalBytes / 2, false);
   let targetOffset = 100;
-  records.forEach((record, recordIndex) => {
+  recordLocations.forEach((record, recordIndex) => {
     const contentStart = record.offset + 8;
     const contentEnd = contentStart + record.contentBytes;
     if (record.offset < 100 || contentEnd > source.length) {
@@ -124,13 +126,17 @@ const sampleShp = (
 export const sampleShapefileLayer = (
   shp: ArrayBuffer,
   shx: ArrayBuffer,
-  target: number,
+  targetRecordCount: number,
   activeIndices?: number[],
 ): SampledShapefileLayer => {
   let selectedIndices: number[];
-  if (!activeIndices) selectedIndices = createSampleIndices(recordCount(shx), target);
-  else if (target >= activeIndices.length) selectedIndices = activeIndices;
-  else selectedIndices = createSampleIndices(activeIndices.length, target).map(i => activeIndices[i]);
+  if (!activeIndices) {
+    selectedIndices = createSampleIndices(readPhysicalRecordCount(shx), targetRecordCount);
+  } else if (targetRecordCount >= activeIndices.length) {
+    selectedIndices = activeIndices;
+  } else {
+    selectedIndices = createSampleIndices(activeIndices.length, targetRecordCount).map(i => activeIndices[i]);
+  }
   return {
     shp: sampleShp(shp, shx, selectedIndices),
     selectedIndices,
