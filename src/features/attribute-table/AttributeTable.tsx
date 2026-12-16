@@ -2,13 +2,11 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { DataGrid } from "react-data-grid";
 import "react-data-grid/lib/styles.css";
+import AttributeSearch from "./AttributeSearch";
 import ColumnManager from "./ColumnManager";
 import type { TableState } from "./use-table-state";
 import { useContainedGridInteraction } from "./use-contained-grid-interaction";
-import type {
-  FeatureCollectionGeometry,
-  FeatureId,
-} from "../../domain/types";
+import type { FeatureId } from "../../domain/types";
 import type { AttributeRow } from "../../domain/attribute-rows";
 import { useGridColumns } from "./use-grid-columns";
 import { useGridRows } from "./use-grid-rows";
@@ -19,7 +17,6 @@ const GRID_ROW_HEIGHT = 34;
 const getGridRowKey = (row: AttributeRow) => row.id;
 
 type AttributeTableProps = {
-  collection: FeatureCollectionGeometry;
   table: TableState;
   selectedId: FeatureId | null;
   onSelect: (id: FeatureId) => void;
@@ -29,7 +26,6 @@ type AttributeTableProps = {
 
 export default function AttributeTable({
   table,
-  collection,
   selectedId,
   onSelect,
   onExport,
@@ -39,7 +35,7 @@ export default function AttributeTable({
   const { t } = useTranslation();
   const { gridRef, sectionRef } = useContainedGridInteraction(GRID_ROW_HEIGHT);
 
-  const { sourceRows, sortedRows } = useGridRows(collection, sortColumns);
+  const { sourceRows, sortedRows } = useGridRows(table.query.result, sortColumns);
   const gridColumns = useGridColumns(sourceRows, table, t("table.unnamed"));
 
   const handleGridColumnReorder = useCallback((from: string, to: string) => {
@@ -80,6 +76,7 @@ export default function AttributeTable({
         </div>
       </div>
 
+      <AttributeSearch table={table} />
       <DataGrid
         ref={gridRef}
         className="react-table__grid"

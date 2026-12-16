@@ -94,7 +94,7 @@ async function prepareTable(cdp, useShortTable) {
   })()`);
 
   assert.equal(initial.resizeHandleCount, 0, "Column resize handles should not be rendered.");
-  assert.equal(initial.filterControlCount, 0, "Attribute table filters should not be rendered.");
+  assert.equal(initial.filterControlCount, 1, "Expected one search toolbar above the grid.");
   assert.equal(initial.visibleResultPanels, 3, "The all-in-one result layout changed.");
   assert.ok(initial.appTop > 0, "Outer viewer did not reach a nested scroll position.");
   if (useShortTable) {

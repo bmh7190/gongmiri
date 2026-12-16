@@ -34,7 +34,7 @@ const columns: ColumnStat[] = ["name", "score"].map((name) => ({
 function TestTable({ data, fields = columns }: { data: FeatureCollectionGeometry; fields?: ColumnStat[] }) {
   const table = useTableState(fields, data);
   return (
-    <AttributeTable collection={data} table={table} selectedId={null} onSelect={() => {}} onExport={() => {}} />
+    <AttributeTable table={table} selectedId={null} onSelect={() => {}} onExport={() => {}} />
   );
 }
 
@@ -56,7 +56,7 @@ describe("AttributeTable", () => {
     expect(html).toContain("Pin __rowNumber column left");
   });
 
-  it("renders the data grid column controls without exploration filters", async () => {
+  it("renders value search and the data grid column controls", async () => {
     const i18n = createInstance();
     await i18n.init({
       lng: "en",
@@ -76,10 +76,10 @@ describe("AttributeTable", () => {
     expect(html).not.toContain("Empty values");
     expect(html).not.toContain("Minimum");
     expect(html).not.toContain("Maximum");
-    expect(html).not.toContain("react-table__tools");
-    expect(html).not.toContain("Search values");
-    expect(html).not.toContain("Search column");
-    expect(html).not.toContain('type="search"');
+    expect(html).toContain("react-table__tools");
+    expect(html).toContain("Search values");
+    expect(html).toContain("Search column");
+    expect(html).toContain('type="search"');
     expect(html).toContain("Columns 2/2");
     expect(html).not.toContain("selected for export");
     expect(html).not.toContain("features for export");

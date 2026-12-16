@@ -80,7 +80,6 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
           aria-labelledby="result-tab-table"
         >
           <AttributeTable
-            collection={collection}
             table={table}
             selectedId={selectedId}
             onSelect={select}
