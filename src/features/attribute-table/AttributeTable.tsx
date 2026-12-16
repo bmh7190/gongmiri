@@ -21,15 +21,13 @@ import "./attribute-table.css";
 const WIDTH_SAMPLE_LIMIT = 400;
 const GRID_ROW_HEIGHT = 34;
 
-type GridAttributeRow = AttributeRow & { __rowNumber: number };
-
 const GRID_DEFAULT_COLUMN_OPTIONS = {
   minWidth: 80,
   resizable: false,
   sortable: true,
   draggable: true,
 } as const;
-const getGridRowKey = (row: GridAttributeRow) => row.id;
+const getGridRowKey = (row: AttributeRow) => row.id;
 
 type AttributeTableProps = {
   collection: FeatureCollectionGeometry;
@@ -102,50 +100,44 @@ export default function AttributeTable({
       right.properties[sorting.columnKey],
     ));
   }, [sortColumns, sourceRows]);
-  const gridRows = useMemo<GridAttributeRow[]>(
-    () => sortedRows.map((row, index) => ({ ...row, __rowNumber: index + 1 })),
-    [sortedRows],
-  );
-  const gridColumns = useMemo<readonly GridColumn<GridAttributeRow>[]>(
-    () => ["__rowNumber", ...visible].map((id) => {
-      if (id === "__rowNumber") {
-        return {
-          key: id,
-          name: "",
-          width: 54,
-          minWidth: 54,
-          maxWidth: 54,
-          frozen: "start",
-          resizable: false,
-          sortable: false,
-          draggable: false,
-          renderCell: ({ row }) => row.__rowNumber,
-        };
-      }
-      return {
-        key: id,
-        name: id || t("table.unnamed"),
-        width: estimatedColumnWidths.get(id) ?? 150,
-        minWidth: 80,
-        frozen: pins.get(id) ?? false,
-        resizable: false,
-        sortable: true,
-        draggable: true,
-        renderCell: ({ row }) => formatCell(row.properties[id]),
-      };
-    }),
-    [estimatedColumnWidths, visible, pins, t],
-  );
+  const gridColumns = useMemo<readonly GridColumn<AttributeRow>[]>(() => {
+    let counterKey = "__rowNumber";
+    while (columnOrder.includes(counterKey)) counterKey += "_";
+    const counter: GridColumn<AttributeRow> = {
+      key: counterKey,
+      name: "",
+      width: 54,
+      minWidth: 54,
+      maxWidth: 54,
+      frozen: "start",
+      resizable: false,
+      sortable: false,
+      draggable: false,
+      renderCell: ({ rowIdx }) => rowIdx + 1,
+    };
+    const attributes = visible.map<GridColumn<AttributeRow>>((id) => ({
+      key: id,
+      name: id || t("table.unnamed"),
+      width: estimatedColumnWidths.get(id) ?? 150,
+      minWidth: 80,
+      frozen: pins.get(id) ?? false,
+      resizable: false,
+      sortable: true,
+      draggable: true,
+      renderCell: ({ row }) => formatCell(row.properties[id]),
+    }));
+    return [counter, ...attributes];
+  }, [columnOrder, estimatedColumnWidths, visible, pins, t]);
 
   const handleGridColumnReorder = useCallback((from: string, to: string) => {
     dispatch({ type: "move", from, to });
   }, [dispatch]);
   const handleGridCellClick = useCallback(
-    ({ row }: { row: GridAttributeRow }) => onSelect(row.id),
+    ({ row }: { row: AttributeRow }) => onSelect(row.id),
     [onSelect],
   );
   const getGridRowClass = useCallback(
-    (row: GridAttributeRow) => row.id === selectedId ? "is-selected" : undefined,
+    (row: AttributeRow) => row.id === selectedId ? "is-selected" : undefined,
     [selectedId],
   );
 
@@ -180,7 +172,7 @@ export default function AttributeTable({
         className="react-table__grid"
         aria-label={t("table.title")}
         columns={gridColumns}
-        rows={gridRows}
+        rows={sortedRows}
         rowKeyGetter={getGridRowKey}
         sortColumns={sortColumns}
         onSortColumnsChange={onSortColumnsChange}
