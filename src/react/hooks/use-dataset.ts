@@ -28,7 +28,7 @@ export function useDataset() {
   }
 
   async function run(next: Source) {
-    if (!next.inspection.hasPrj && !next.input.srid) {
+    if (!next.inspection.allProjectionsResolved && !next.input.srid) {
       setState({ phase: "chooseSrid", source: next });
       return;
     }

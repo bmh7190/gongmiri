@@ -32,6 +32,7 @@ export default function DatasetControls({
   onParseModeChange,
 }: DatasetControlsProps) {
   const { t } = useTranslation();
+  const hasPartialProjectionInfo = inspection.mixedProjections && !inspection.allProjectionsResolved;
 
   return (
     <div
@@ -77,7 +78,7 @@ export default function DatasetControls({
           </select>
       </label>
       <label>
-          <span>{t(inspection.mixedProjections && !inspection.hasPrj ? "dataset.missingProjection" : "dataset.coordinateSystem")}</span>
+          <span>{t(hasPartialProjectionInfo ? "dataset.missingProjection" : "dataset.coordinateSystem")}</span>
           <select
             value={sridOverride ?? "file"}
             disabled={disabled}
@@ -87,14 +88,13 @@ export default function DatasetControls({
               onSridChange(value === "file" ? null : Number(value) as SridCode);
             }}
           >
-            {inspection.hasPrj && (
+            {inspection.allProjectionsResolved ? (
               <option value="file">
                 {inspection.detectedSridCode
                   ? `PRJ · EPSG:${inspection.detectedSridCode}`
                   : t("dataset.fileProjection")}
               </option>
-            )}
-            {!inspection.hasPrj && (
+            ) : (
               <option value="file" disabled>
                 {t("dataset.chooseSrid")}
               </option>
