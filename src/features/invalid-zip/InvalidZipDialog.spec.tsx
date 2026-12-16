@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it } from "vitest";
 import { messages } from "../../locales/messages";
-import InvalidZipDialog, { type InvalidZipIssue } from "./InvalidZipDialog";
+import type { InvalidZipIssue } from "../../domain/types";
+import InvalidZipDialog from "./InvalidZipDialog";
 
 const renderDialog = async (issue: InvalidZipIssue) => {
   const i18n = createInstance();
