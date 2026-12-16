@@ -24,5 +24,22 @@ export async function checkExploration(cdp) {
   await click(".react-table__search button");
   await waitRows(44);
   assert.equal(await cdp.evaluate('document.querySelector("[role=columnheader][aria-sort]").ariaSort'), "ascending");
+  await click(".react-table__filters summary");
+  await change(".react-table__conditions select", "score");
+  await change('input[name="min"]', "30");
+  await change('input[name="max"]', "36");
+  await waitRows(3);
+  await change(".react-table__search input", "Feature 012");
+  await waitRows(1);
+  await change(".react-table__search input", "");
+  await change('input[name="min"]', "37");
+  await waitRows(0);
+  assert.ok(await cdp.evaluate('document.querySelector("#range-error").textContent'));
+  await change(".react-table__conditions label:nth-child(2) select", "empty");
+  await waitRows(0);
+  await change(".react-table__conditions label:nth-child(2) select", "filled");
+  await waitRows(44);
+  await click(".react-table__search button");
+  await waitRows(44);
   console.log("Attribute exploration check passed.");
 }

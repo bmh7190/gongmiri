@@ -152,6 +152,27 @@
   border-color: var(--color-primary);
 }
 .react-table__tools button:disabled { cursor: default; opacity: .5; }
+.react-table__filters summary {
+  cursor: pointer;
+  color: var(--color-primary);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.react-table__conditions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.react-table__conditions label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.react-table__filters [role="alert"] { margin: 8px 0 0; font-size: 13px; color: var(--color-danger); }
 .react-table__tools output { color: var(--color-text-muted); font-size: 12px; }
 @media (max-width: 480px) {
   .react-table__search { grid-template-columns: minmax(0, 1fr) auto; }
