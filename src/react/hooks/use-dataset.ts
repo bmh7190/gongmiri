@@ -88,6 +88,10 @@ export function useDataset() {
 
   function cancel() {
     current.current?.abort();
+    if (state.phase === "reading") {
+      setState({ phase: "error", errorKey: "error.readCancelled" });
+      return;
+    }
     setState({ phase: "error", errorKey: "error.cancelled", source });
   }
 
