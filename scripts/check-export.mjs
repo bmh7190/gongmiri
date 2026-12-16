@@ -25,7 +25,18 @@ export async function checkExport(cdp) {
       await click(".react-export-dialog__format button:last-child");
       await visible(".react-export-dialog__setting select");
     }
-    await click(".react-export-dialog__footer .is-primary");
+    // Inspect the pending render before the worker can deliver its next message.
+    const pending = await cdp.evaluate(`(async () => {
+      const dialog = document.querySelector('.react-export-dialog');
+      dialog.querySelector('.is-primary').click();
+      await Promise.resolve();
+      return {
+        saving: dialog.querySelector('.is-primary').disabled,
+        editable: dialog.querySelectorAll('.react-export-dialog__body :enabled').length,
+        canCancel: dialog.querySelector('.react-export-dialog__footer button:first-child').matches(':enabled'),
+      };
+    })()`);
+    assert.deepEqual(pending, { saving: true, editable: 0, canCancel: true });
     await waitFor(() => cdp.evaluate("Boolean(window.exportResult)"), format + " export");
     return cdp.evaluate("window.exportResult");
   }
