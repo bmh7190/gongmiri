@@ -1,12 +1,13 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { FeatureId, ParsedDataset, SridCode, ZipInspection } from "../../domain/types";
-import { createFeatureLookup } from "../../domain/feature-collection";
+import type { ParsedDataset, SridCode, ZipInspection } from "../../domain/types";
 import { exportProjection } from "../../domain/srid";
 import AttributeTable from "../../features/attribute-table/AttributeTable";
 import { useTableState } from "../../features/attribute-table/use-table-state";
+import { useExportDialog } from "../../features/export/use-export-dialog";
 import ExportDialog from "../../features/export/ExportDialog";
 import VisualizationControls from "../../features/visualization/VisualizationControls";
+import { useFeatureSelection } from "../hooks/use-feature-selection";
 import { useVisualization } from "../hooks/use-visualization";
 import ColumnQualityPanel from "./ColumnQualityPanel";
 import ResultTabs, { type ResultPanel } from "./ResultTabs";
@@ -22,23 +23,10 @@ type ResultProps = {
 export default function ResultPanels({ dataset, inspection, srid }: ResultProps) {
   const { t } = useTranslation();
   const [activeResultPanel, setActiveResultPanel] = useState<ResultPanel>("map");
-  const [selected, setSelected] = useState<FeatureId | null>(null);
-  // null closes the dialog. An empty array means every column was hidden.
-  const [exportFields, setExportFields] = useState<string[] | null>(null);
-  const exportTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const { feature, selectedId, select } = useFeatureSelection(dataset?.collection);
+  const exportDialog = useExportDialog();
   const { visualization, hasPoints, update } = useVisualization(dataset);
   const table = useTableState(dataset?.result.columns, dataset?.collection);
-  const lookup = useMemo(() => dataset && createFeatureLookup(dataset.collection), [dataset]);
-
-  const handleOpenExport = useCallback((trigger: HTMLButtonElement, fields: string[]) => {
-    exportTriggerRef.current = trigger;
-    setExportFields(fields);
-  }, []);
-
-  const handleCloseExport = useCallback(() => {
-    setExportFields(null);
-    window.requestAnimationFrame(() => exportTriggerRef.current?.focus());
-  }, []);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -49,8 +37,6 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
 
   if (!dataset) return null;
   const { collection, result } = dataset;
-  const feature = (selected ? lookup?.(selected) : undefined) ?? collection.features[0];
-  const selectedId = feature?.id?.toString() ?? null;
 
   return (
     <>
@@ -66,7 +52,7 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
             <MapViewer
               collection={collection}
               selectedFeature={feature}
-              onSelect={setSelected}
+              onSelect={select}
               visualization={visualization}
               toolbar={(
                 <VisualizationControls
@@ -97,21 +83,21 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
             collection={collection}
             table={table}
             selectedId={selectedId}
-            onSelect={setSelected}
-            onExport={handleOpenExport}
-            exportOpen={exportFields !== null}
+            onSelect={select}
+            onExport={exportDialog.open}
+            exportOpen={exportDialog.request !== null}
           />
         </section>
       </div>
-      {exportFields !== null && (
+      {exportDialog.request !== null && (
         <ExportDialog
           collection={collection}
           fileName={result.fileName}
           parseMode={dataset.mode}
           sourceProjection={exportProjection(inspection, srid)}
           allFields={result.columns.map((column) => column.name)}
-          defaultFields={exportFields}
-          onClose={handleCloseExport}
+          defaultFields={exportDialog.request.fields}
+          onClose={exportDialog.close}
         />
       )}
     </>

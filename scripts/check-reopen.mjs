@@ -46,6 +46,10 @@ export async function checkReopen(cdp, fixturePath) {
     };
   })()`);
   const initial = await tableState();
+  const secondRow = '.react-table__grid [role="row"][aria-rowindex="3"]';
+  await waitForSelector(secondRow + ' [role="gridcell"]');
+  await click(secondRow + ' [role="gridcell"]');
+  await waitForSelector(secondRow + '.is-selected');
   await waitForSelector('[role="columnheader"][aria-colindex="2"]');
   await click('[role="columnheader"][aria-colindex="2"]');
   await waitForSelector('[role="columnheader"][aria-sort="ascending"]');
@@ -59,6 +63,7 @@ export async function checkReopen(cdp, fixturePath) {
   await waitForSelector(quick);
   await waitForSelector(ready);
   assert.deepEqual(await tableState(), changed, "Quick should retain table preferences");
+  await waitForSelector(secondRow + '.is-selected');
   await click(".react-table__export-button");
   await waitForSelector(".react-export-dialog[open]");
   const selected = await cdp.evaluate(`[...document.querySelectorAll('.react-export-dialog__field-list input:checked')]
@@ -76,6 +81,7 @@ export async function checkReopen(cdp, fixturePath) {
   await waitForSelector(full);
   await waitForSelector(ready);
   assert.deepEqual(await tableState(), changed, "Full should retain table preferences");
+  await waitForSelector(secondRow + '.is-selected');
 
   for (const [index, value] of [[0, "utf-8"], [1, "4326"]]) {
     await cdp.evaluate(`(() => {
@@ -101,6 +107,7 @@ export async function checkReopen(cdp, fixturePath) {
   assert.ok(await cdp.evaluate("document.querySelector('.dataset-summary__file').innerText.includes('browser-fixture.zip')"));
   assert.ok(await cdp.evaluate("document.querySelector('.react-app').scrollWidth <= document.querySelector('.react-app').clientWidth"));
   assert.deepEqual(await tableState(), initial, "Reopening a ZIP should reset table preferences");
+  await waitForSelector('.react-table__grid [role="row"][aria-rowindex="2"].is-selected');
 
   // Hold the next read so cancellation happens before inspection can produce a retryable source.
   await cdp.evaluate(`(() => {
