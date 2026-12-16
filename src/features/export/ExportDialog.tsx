@@ -1,47 +1,17 @@
-import { useReducer, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type {
-  FeatureCollectionGeometry,
-  ParseMode,
-} from "../../domain/types";
-import { csvPayload, type ExportFormat } from "../../domain/export-protocol";
-import type { ExportProjection } from "../../domain/srid";
 import ModalDialog from "../../shared/ModalDialog";
-import { downloadExport, exportFileName } from "./download-export";
 import ExportFieldPicker from "./ExportFieldPicker";
-import { initialSelection, updateSelection } from "./field-selection";
-import { useExportWorker } from "./use-export-worker";
+import type { CoordinateTarget } from "./export-request";
+import { useExportForm, type ExportFormOptions } from "./use-export-form";
 import "./export-dialog.css";
 
-type ExportDialogProps = {
-  collection: FeatureCollectionGeometry;
-  fileName: string;
-  parseMode: ParseMode;
-  sourceProjection: ExportProjection;
-  defaultFields: string[];
-  allFields: string[];
-  onClose: () => void;
-  initialFormat?: ExportFormat;
-};
-
-export default function ExportDialog({
-  collection,
-  fileName,
-  parseMode,
-  sourceProjection,
-  defaultFields,
-  allFields,
-  onClose,
-  initialFormat = "csv",
-}: ExportDialogProps) {
+export default function ExportDialog(props: ExportFormOptions) {
+  const { collection, parseMode, sourceProjection } = props;
   const { t, i18n } = useTranslation();
-  const { exportData, isExporting, cancelExport } = useExportWorker();
-  const [format, setFormat] = useState<ExportFormat>(initialFormat);
-  const [coordinateTarget, setCoordinateTarget] = useState<"wgs84" | "source">("wgs84");
-  const [exportError, setExportError] = useState(false);
-  const [fields, dispatch] = useReducer(updateSelection, { allFields, defaultFields }, initialSelection);
-  const outputFileName = exportFileName(fileName, parseMode, format);
-  const disabled = collection.features.length === 0 || fields.selected.length === 0;
+  const {
+    format, changeFormat, coordinateTarget, setCoordinateTarget, fields, dispatch,
+    outputFileName, isExporting, canSave, exportError, requestClose, saveExport,
+  } = useExportForm(props);
 
   function projectionLabel() {
     switch (sourceProjection.kind) {
@@ -50,28 +20,6 @@ export default function ExportDialog({
       case "mixed": return t("export.mixedProjections");
       case "wgs84": return t("export.sourceSameAsWgs84");
       case "unavailable": return t("export.sourceUnavailable");
-    }
-  }
-
-  function requestClose() {
-    cancelExport();
-    onClose();
-  }
-
-  async function saveExport() {
-    setExportError(false);
-    try {
-      const buffer = await exportData(format === "csv"
-        ? csvPayload(collection, fields.selected)
-        : {
-            format, collection, fields: fields.selected,
-            targetProjection: coordinateTarget === "source" ? sourceProjection.projection : null,
-          });
-      downloadExport(buffer, outputFileName, format);
-      onClose();
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") return;
-      setExportError(true);
     }
   }
 
@@ -105,10 +53,7 @@ export default function ExportDialog({
                 key={nextFormat}
                 type="button"
                 aria-pressed={format === nextFormat}
-                onClick={() => {
-                  setFormat(nextFormat);
-                  setExportError(false);
-                }}
+                onClick={() => changeFormat(nextFormat)}
               >
                 {nextFormat === "csv" ? "CSV" : "GeoJSON"}
               </button>
@@ -124,7 +69,7 @@ export default function ExportDialog({
               <span>{t("export.coordinates")}</span>
               <select
                 value={coordinateTarget}
-                onChange={(event) => setCoordinateTarget(event.target.value as "wgs84" | "source")}
+                onChange={(event) => setCoordinateTarget(event.target.value as CoordinateTarget)}
               >
                 <option value="wgs84">WGS84 · EPSG:4326</option>
                 <option value="source" disabled={sourceProjection.projection === null}>{projectionLabel()}</option>
@@ -160,7 +105,7 @@ export default function ExportDialog({
             <button
               type="button"
               className="is-primary"
-              disabled={disabled || isExporting}
+              disabled={!canSave}
               onClick={() => void saveExport()}
             >
               {isExporting
