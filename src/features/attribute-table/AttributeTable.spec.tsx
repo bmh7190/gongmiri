@@ -31,14 +31,31 @@ const columns: ColumnStat[] = ["name", "score"].map((name) => ({
   numericSummary: null,
 }));
 
-function TestTable({ data }: { data: FeatureCollectionGeometry }) {
-  const table = useTableState(columns, data);
+function TestTable({ data, fields = columns }: { data: FeatureCollectionGeometry; fields?: ColumnStat[] }) {
+  const table = useTableState(fields, data);
   return (
     <AttributeTable collection={data} table={table} selectedId={null} onSelect={() => {}} onExport={() => {}} />
   );
 }
 
 describe("AttributeTable", () => {
+  it("keeps a DBF column named __rowNumber separate from the row counter", async () => {
+    const i18n = createInstance();
+    await i18n.init({ lng: "en", showSupportNotice: false, resources: { en: { translation: messages.en } } });
+    const fields = [{ ...columns[1], name: "__rowNumber" }];
+    const data: FeatureCollectionGeometry = {
+      type: "FeatureCollection",
+      features: [{ type: "Feature", id: 5, properties: { __rowNumber: 400 }, geometry: null }],
+    };
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <TestTable data={data} fields={fields} />
+      </I18nextProvider>,
+    );
+    expect(html).toContain("grid-template-columns:54px 108px");
+    expect(html).toContain("Pin __rowNumber column left");
+  });
+
   it("renders the data grid column controls without exploration filters", async () => {
     const i18n = createInstance();
     await i18n.init({
