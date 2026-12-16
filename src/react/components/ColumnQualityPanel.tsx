@@ -1,10 +1,20 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ColumnStat } from "../../domain/types";
+import type { ColumnStat, ParseMode } from "../../domain/types";
 
 const PAGE_SIZE = 9;
 
-export default function ColumnQualityPanel({ columns }: { columns: ColumnStat[] }) {
+export function columnWarnings(column: ColumnStat) {
+  const warnings: ("mostlyEmpty" | "singleValue" | "mixedType")[] = [];
+  if (column.empty > column.filled) warnings.push("mostlyEmpty");
+  if (column.uniqueCount === 1) warnings.push("singleValue");
+  if (column.dataType === "mixed") warnings.push("mixedType");
+  return warnings;
+}
+
+type QualityProps = { columns: ColumnStat[]; mode: ParseMode };
+
+export default function ColumnQualityPanel({ columns, mode }: QualityProps) {
   const { t, i18n } = useTranslation();
   const [page, setPage] = useState(1);
   const pageCount = Math.ceil(columns.length / PAGE_SIZE);
@@ -14,6 +24,7 @@ export default function ColumnQualityPanel({ columns }: { columns: ColumnStat[] 
   return (
     <>
       <h2>{t("summary.columnQuality")}</h2>
+      {mode === "quick" && <p className="react-columns-note">{t("summary.sampleQuality")}</p>}
       <div className="react-columns">
         {visible.map((column) => (
           <article key={column.name}>
@@ -42,6 +53,11 @@ export default function ColumnQualityPanel({ columns }: { columns: ColumnStat[] 
                     })}
               </span>
             </div>
+            <ul className="react-column-warnings">
+              {columnWarnings(column).map(warning => (
+                <li key={warning}>{t(`summary.warning.${warning}`)}</li>
+              ))}
+            </ul>
           </article>
         ))}
       </div>

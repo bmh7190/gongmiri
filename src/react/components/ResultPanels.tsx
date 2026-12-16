@@ -71,7 +71,7 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
           role="tabpanel"
           aria-labelledby="result-tab-quality"
         >
-          <ColumnQualityPanel columns={result.columns} />
+          <ColumnQualityPanel columns={result.columns} mode={dataset.mode} />
         </section>
         <section
           id="result-panel-table"
