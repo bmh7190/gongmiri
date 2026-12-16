@@ -19,6 +19,7 @@ import {
 import "./attribute-table.css";
 
 const WIDTH_SAMPLE_LIMIT = 400;
+const GRID_ROW_HEIGHT = 34;
 
 type GridAttributeRow = AttributeRow & { __rowNumber: number };
 
@@ -72,7 +73,7 @@ export default function AttributeTable({
 }: AttributeTableProps) {
   const { columnOrder, layout, dispatch, visible, pins, sortColumns, onSortColumnsChange } = table;
   const { t } = useTranslation();
-  const { gridRef, sectionRef } = useContainedGridInteraction();
+  const { gridRef, sectionRef } = useContainedGridInteraction(GRID_ROW_HEIGHT);
 
   const sourceRows = useMemo(
     () =>
@@ -187,7 +188,7 @@ export default function AttributeTable({
         onCellMouseDown={(_args, event) => event.preventGridDefault()}
         onCellClick={handleGridCellClick}
         rowClass={getGridRowClass}
-        rowHeight={34}
+        rowHeight={GRID_ROW_HEIGHT}
         headerRowHeight={36}
         defaultColumnOptions={GRID_DEFAULT_COLUMN_OPTIONS}
       />
