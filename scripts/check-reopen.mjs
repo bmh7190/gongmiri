@@ -101,5 +101,25 @@ export async function checkReopen(cdp, fixturePath) {
   assert.ok(await cdp.evaluate("document.querySelector('.dataset-summary__file').innerText.includes('browser-fixture.zip')"));
   assert.ok(await cdp.evaluate("document.querySelector('.react-app').scrollWidth <= document.querySelector('.react-app').clientWidth"));
   assert.deepEqual(await tableState(), initial, "Reopening a ZIP should reset table preferences");
+
+  // Hold the next read so cancellation happens before inspection can produce a retryable source.
+  await cdp.evaluate(`(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function () {
+      File.prototype.arrayBuffer = read;
+      return new Promise(resolve => { window.resumeRead = () => resolve(read.call(this)); });
+    };
+  })()`);
+  await setFileInput(cdp, fixturePath);
+  await waitForSelector(".react-progress__actions button");
+  await click(".react-progress__actions button");
+  await waitForSelector(".react-error");
+  const message = await cdp.evaluate("document.querySelector('.react-error').innerText");
+  assert.match(message, /파일 읽기|file reading/i);
+  assert.doesNotMatch(message, /다시 시도|retry/i);
+  assert.equal(await cdp.evaluate("Boolean(document.querySelector('.react-error button'))"), false);
+  await cdp.evaluate("window.resumeRead()");
+  await setFileInput(cdp, fixturePath);
+  await waitForSelector(ready);
   console.log("Table preferences, reopen, cancel and unreadable PRJ recovery checks passed.");
 }
