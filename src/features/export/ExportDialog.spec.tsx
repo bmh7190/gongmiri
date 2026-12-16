@@ -52,16 +52,16 @@ const renderDialog = async (
 };
 
 describe("ExportDialog", () => {
-  const single = { hasPrj: true, mixedProjections: false, prjText: getSridOption(5186)!.proj4 };
-  const mixed = { hasPrj: true, mixedProjections: true };
-  const missing = { hasPrj: false, mixedProjections: false };
+  const single = { allProjectionsResolved: true, mixedProjections: false, prjText: getSridOption(5186)!.proj4 };
+  const mixed = { allProjectionsResolved: true, mixedProjections: true };
+  const missing = { allProjectionsResolved: false, mixedProjections: false };
   const projection = getSridOption(5186)!.proj4;
   it.each([
     ["same PRJ", { ...single, detectedSridCode: 5186 }, null, projection, "EPSG:5186"],
     ["unnamed PRJ", single, null, projection, "Use file PRJ"],
     ["mixed PRJs", mixed, null, null, "Mixed source coordinate systems"],
     ["override all", mixed, 5186, projection, "EPSG:5186"],
-    ["override missing only", { ...mixed, hasPrj: false }, 5186, null, "Mixed source coordinate systems"],
+    ["override missing only", { ...mixed, allProjectionsResolved: false }, 5186, null, "Mixed source coordinate systems"],
     ["all missing", missing, 5186, projection, "EPSG:5186"],
     ["unknown", missing, null, null, "Source coordinates unavailable"],
     ["manual WGS84", single, 4326, null, "Source coordinates · WGS84"],

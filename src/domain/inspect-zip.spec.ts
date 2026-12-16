@@ -32,7 +32,7 @@ describe("ZIP inspection", () => {
     const inspection = await inspectZipEntries(zip.slice().buffer);
 
     expect(inspection.hasValidLayer).toBe(true);
-    expect(inspection.hasPrj).toBe(true);
+    expect(inspection.allProjectionsResolved).toBe(true);
     expect(inspection.detectedSridCode).toBe(4326);
     expect(inspection.layers.map((layer) => layer.name).sort())
       .toEqual(["도로", "한글_점"]);

@@ -81,11 +81,11 @@ export type ExportProjection =
   | { kind: "mixed" | "wgs84" | "unavailable"; projection: null };
 
 export function exportProjection(
-  inspection: Pick<ZipInspection, "hasPrj" | "mixedProjections" | "prjText" | "detectedSridCode">,
+  inspection: Pick<ZipInspection, "allProjectionsResolved" | "mixedProjections" | "prjText" | "detectedSridCode">,
   override: SridCode | null,
 ): ExportProjection {
   // With partial PRJs a manual choice applies only to the missing layers.
-  if (inspection.mixedProjections && (!inspection.hasPrj || !override)) {
+  if (inspection.mixedProjections && (!inspection.allProjectionsResolved || !override)) {
     return { kind: "mixed", projection: null };
   }
   const code = override ?? inspection.detectedSridCode;

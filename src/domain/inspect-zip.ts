@@ -41,8 +41,10 @@ export async function inspectZipEntries(buffer: ArrayBuffer): Promise<ZipInspect
     else unresolvedLayers.push(layer.path);
     encodings.add(parseEncodingLabel(await readText(layer.cpg) ?? ""));
   }
-  const hasPrj = complete.length > 0 && !unresolvedLayers.length;
-  const prjText = hasPrj && projections.size === 1 ? projections.values().next().value : undefined;
+  const allProjectionsResolved = complete.length > 0 && unresolvedLayers.length === 0;
+  const prjText = allProjectionsResolved && projections.size === 1
+    ? projections.values().next().value
+    : undefined;
   const names = new Set<string>();
   const duplicates = new Set<string>();
   for (const { path } of entries) {
@@ -59,7 +61,7 @@ export async function inspectZipEntries(buffer: ArrayBuffer): Promise<ZipInspect
         hasShx: Boolean(layer.shx),
         hasDbf: Boolean(layer.dbf),
         hasCpg: Boolean(layer.cpg),
-        hasPrj: Boolean(layer.prj),
+        hasPrjFile: Boolean(layer.prj),
         hasQix: Boolean(layer.qix),
         hasSbn: Boolean(layer.sbn),
         hasSbx: Boolean(layer.sbx),
@@ -68,9 +70,9 @@ export async function inspectZipEntries(buffer: ArrayBuffer): Promise<ZipInspect
     }),
     hasValidLayer: complete.length > 0,
     hasCpg: entries.some((layer) => layer.cpg),
-    hasPrj,
+    allProjectionsResolved,
     unresolvedLayers,
-    mixedProjections: projections.size > 1 || (projections.size > 0 && !hasPrj),
+    mixedProjections: projections.size > 1 || (projections.size > 0 && !allProjectionsResolved),
     detectedEncoding: encodings.size === 1 ? [...encodings][0] : undefined,
     detectedSridCode: prjText ? detectSridFromPrj(prjText) : undefined,
     prjText,

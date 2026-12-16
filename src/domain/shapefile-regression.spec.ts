@@ -169,7 +169,7 @@ describe("여러 레이어와 속성 보존", () => {
   it("모든 레이어에 PRJ가 있어도 서로 다르면 단일 원본 좌표계로 저장하지 않는다", async () => {
     const other = { ...second, prj: new TextEncoder().encode(getSridOption(5186)!.proj4) };
     const inspection = await inspectZipEntries(await archive({ one: first, two: other }));
-    expect(inspection.hasPrj).toBe(true);
+    expect(inspection.allProjectionsResolved).toBe(true);
     expect(exportProjection(inspection, null)).toEqual({ kind: "mixed", projection: null });
     expect(exportProjection(inspection, 5186)).toEqual({
       kind: "available", code: 5186, projection: getSridOption(5186)!.proj4,
@@ -193,7 +193,9 @@ describe("여러 레이어와 속성 보존", () => {
     const { shp, shx, dbf } = projected;
     const layers = { geo: first, projected: { shp, shx, dbf } };
     const inspection = await inspectZipEntries(await archive(layers));
-    expect(inspection.hasPrj).toBe(false);
+    expect(inspection.layers.find(layer => layer.name === "projected")?.hasPrjFile).toBe(false);
+    expect(inspection.unresolvedLayers).toEqual(["projected"]);
+    expect(inspection.allProjectionsResolved).toBe(false);
     expect(exportProjection(inspection, 5186)).toEqual({ kind: "mixed", projection: null });
     for (const { geometry } of (await parse(layers, 5186)).features) {
       if (geometry?.type !== "Point") throw new Error("점 도형 누락");
@@ -207,8 +209,9 @@ describe("여러 레이어와 속성 보존", () => {
     invalid.prj = new TextEncoder().encode("broken projection");
     const layers = { valid: first, "sub/invalid": invalid };
     const inspection = await inspectZipEntries(await archive(layers));
+    expect(inspection.layers.every(layer => layer.hasPrjFile)).toBe(true);
     expect(inspection).toMatchObject({
-      hasPrj: false, unresolvedLayers: ["sub/invalid"], mixedProjections: true,
+      allProjectionsResolved: false, unresolvedLayers: ["sub/invalid"], mixedProjections: true,
     });
     const result = await parse(layers, 5186);
     for (const { geometry } of result.features) {

@@ -41,7 +41,7 @@ describe("InvalidZipDialog", () => {
         hasShp: true,
         hasDbf: false,
         hasShx: false,
-        hasPrj: false,
+        hasPrjFile: false,
         hasCpg: false,
         hasQix: false,
         hasSbn: false,

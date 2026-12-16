@@ -42,7 +42,7 @@ export default function DatasetSummary({
       { label: ".shp", descriptionKey: "geometryFile", present: everyLayerHas("hasShp"), required: true },
       { label: ".dbf", descriptionKey: "attributeFile", present: everyLayerHas("hasDbf"), required: true },
       { label: ".shx", descriptionKey: "recordIndex", present: everyLayerHas("hasShx"), required: true },
-      { label: ".prj", descriptionKey: "projectionFile", present: everyLayerHas("hasPrj"), required: false },
+      { label: ".prj", descriptionKey: "projectionFile", present: everyLayerHas("hasPrjFile"), required: false },
       { label: ".cpg", descriptionKey: "encodingFile", present: everyLayerHas("hasCpg"), required: false },
       { label: ".qix/.sbn", descriptionKey: "spatialIndex", present: everyLayerHasSpatialIndex, required: false },
     ];

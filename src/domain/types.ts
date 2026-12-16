@@ -40,7 +40,7 @@ export type ZipLayerStatus = {
   hasShp: boolean;
   hasDbf: boolean;
   hasShx: boolean;
-  hasPrj: boolean;
+  hasPrjFile: boolean;
   hasCpg: boolean;
   hasQix: boolean;
   hasSbn: boolean;
@@ -71,7 +71,7 @@ export type ZipInspection = {
   layers: ZipLayerStatus[];
   hasValidLayer: boolean;
   hasCpg: boolean;
-  hasPrj: boolean;
+  allProjectionsResolved: boolean;
   mixedProjections: boolean;
   unresolvedLayers: string[];
   detectedEncoding?: TextEncoding;
