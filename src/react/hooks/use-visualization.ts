@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { ParsedDataset, VisualizationConfig, VisualizationSettings } from "../../domain/types";
+import type { ColumnStat, ParsedDataset, VisualizationConfig, VisualizationSettings } from "../../domain/types";
 import {
   buildCategoryStops,
   buildNumericStops,
@@ -17,11 +17,35 @@ const createDefaultVisualization = (): VisualizationSettings => ({
   cluster: false,
 });
 
+// Keep preferences across re-parses, but only apply options available in the current result.
+export function resolveVisualizationSettings(
+  saved: VisualizationSettings,
+  columns: Pick<ColumnStat, "name" | "dataType">[],
+  hasPoints: boolean,
+): VisualizationSettings {
+  const numeric = new Set(columns.filter(column => column.dataType === "number").map(column => column.name));
+  return {
+    ...saved,
+    colorMode: saved.colorMode === "continuous" && !numeric.size ? "default" : saved.colorMode,
+    categoryField: columns.some(column => column.name === saved.categoryField) ? saved.categoryField : null,
+    numericField: saved.numericField && numeric.has(saved.numericField) ? saved.numericField : null,
+    pointSizeField: hasPoints && saved.pointSizeField && numeric.has(saved.pointSizeField) ? saved.pointSizeField : null,
+    cluster: hasPoints && saved.cluster,
+  };
+}
+
 export function useVisualization(dataset?: ParsedDataset) {
-  const [settings, setSettings] = useState(createDefaultVisualization);
-  const { colorMode, categoryField, numericField, numericScale, pointSizeField } = settings;
+  const [preferences, setPreferences] = useState(createDefaultVisualization);
   const collection = dataset?.collection;
   const columns = dataset?.result.columns;
+  const hasPoints = dataset?.result.geometryTypes.some(
+    (type) => type === "Point" || type === "MultiPoint",
+  ) ?? false;
+  const settings = useMemo(
+    () => resolveVisualizationSettings(preferences, columns ?? [], hasPoints),
+    [preferences, columns, hasPoints],
+  );
+  const { colorMode, categoryField, numericField, numericScale, pointSizeField } = settings;
 
   const categoryStops = useMemo(
     () => collection && colorMode === "category" && categoryField
@@ -47,12 +71,8 @@ export function useVisualization(dataset?: ParsedDataset) {
     };
   }, [settings, columns, pointSizeField, categoryStops, numeric]);
 
-  const hasPoints = dataset?.result.geometryTypes.some(
-    (type) => type === "Point" || type === "MultiPoint",
-  ) ?? false;
-
   function update(change: Partial<VisualizationSettings>) {
-    setSettings((current) => ({ ...current, ...change }));
+    setPreferences((current) => ({ ...current, ...change }));
   }
   return { visualization, hasPoints, update };
 }
