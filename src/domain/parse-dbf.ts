@@ -42,6 +42,12 @@ function calendarDate(text: string) {
   return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) ? date : null;
 }
 
+type DbfIndex = ReturnType<typeof indexDbf>;
+type DbfField = { name: string; type: string; offset: number; width: number };
+
+const NUMERIC_PRECISION_CHECK_LENGTH = 16;
+const isNumericField = (type: string) => type === "N" || type === "F" || type === "O";
+
 // Compare decimal digits and their position without rounding the source through Number.
 // Padding and exponent notation alone do not change the value (e.g. 0.00000010 and 1e-7).
 function decimalKey(text: string) {
@@ -54,32 +60,39 @@ function decimalKey(text: string) {
   return (sign === "-" ? "-" : "") + digits.replace(/0+$/, "") + "e" + position;
 }
 
-// Scan every active record, including those outside the Quick sample.
-function needsNumericText(activeRecordCount: number, raw: (row: number) => string): boolean {
-  for (let row = 0; row < activeRecordCount; row++) {
-    const text = raw(row);
-    if (text.length < 16) continue;
-    const value = Number(text);
-    if (!Number.isFinite(value)) continue;
-    if (Number.isInteger(value) && !Number.isSafeInteger(value)) return true;
-    const result = String(value);
-    if (text === result) continue;
-    const source = decimalKey(text);
-    if (source !== undefined && source !== decimalKey(result)) return true;
+function losesNumericPrecision(text: string): boolean {
+  if (text.length < NUMERIC_PRECISION_CHECK_LENGTH) return false;
+  const value = Number(text);
+  if (!Number.isFinite(value)) return false;
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) return true;
+  const result = String(value);
+  if (text === result) return false;
+  const source = decimalKey(text);
+  return source !== undefined && source !== decimalKey(result);
+}
+
+function shouldPreserveNumericText(
+  field: DbfField,
+  dbf: DbfIndex,
+  readValue: (physicalRow: number) => string,
+): boolean {
+  if (!isNumericField(field.type) || field.width < NUMERIC_PRECISION_CHECK_LENGTH) return false;
+
+  // One value anywhere in the active column determines the type, even outside the Quick sample.
+  for (let row = 0; row < dbf.activeRecordCount; row++) {
+    const physicalRow = dbf.activeIndices?.[row] ?? row;
+    if (losesNumericPrecision(readValue(physicalRow))) return true;
   }
   return false;
 }
 
 function decodeValue(type: string, text: string) {
+  if (isNumericField(type)) {
+    if (!text) return null;
+    const value = Number(text);
+    return Number.isFinite(value) ? value : null;
+  }
   switch (type) {
-    case "N":
-    case "F":
-    case "O": {
-      if (!text) return null;
-      const value = Number(text);
-      if (!Number.isFinite(value)) return null;
-      return value;
-    }
     case "D": return calendarDate(text);
     case "L": return /^[yt]$/i.test(text) ? true : /^[nf]$/i.test(text) ? false : null;
     default: return text;
@@ -92,7 +105,7 @@ function readFields(
   recordBytes: number,
   read: (start: number, length: number) => string,
 ) {
-  const fields = [];
+  const fields: DbfField[] = [];
   let offset = 1; // Each record starts with the deletion flag.
   for (let field = 32; field < headerBytes; field += 32) {
     if (bytes[field] === 0x0d) return fields;
@@ -124,14 +137,16 @@ function uniqueFieldNames(names: string[]) {
 }
 
 export function parseDbfProperties(
-  source: ArrayBuffer | ReturnType<typeof indexDbf>,
+  source: ArrayBuffer | DbfIndex,
   cpg: string | undefined,
   choice: EncodingOption,
   selectedIndices?: readonly number[],
 ): Record<string, unknown>[] {
-  const { bytes, physicalRecordCount, activeRecordCount, headerBytes, recordBytes, activeIndices, isDeleted } =
-    source instanceof ArrayBuffer ? indexDbf(source) : source;
-  if (selectedIndices?.some(row => !Number.isInteger(row) || row < 0 || row >= physicalRecordCount || isDeleted(row))) {
+  const dbf = source instanceof ArrayBuffer ? indexDbf(source) : source;
+  const { bytes, headerBytes, recordBytes } = dbf;
+  if (selectedIndices?.some(row =>
+    !Number.isInteger(row) || row < 0 || row >= dbf.physicalRecordCount || dbf.isDeleted(row)
+  )) {
     throw new Error("invalidDbfRecord");
   }
   const encoding = resolveDbfEncoding(cpg, choice);
@@ -142,19 +157,16 @@ export function parseDbfProperties(
   const fields = readFields(bytes, headerBytes, recordBytes, read);
   const names = uniqueFieldNames(fields.map(field => field.name));
   // Keep physical row positions aligned with SHP records, including null shapes.
-  const indices = selectedIndices ?? activeIndices;
-  const length = selectedIndices?.length ?? activeRecordCount;
+  const indices = selectedIndices ?? dbf.activeIndices;
+  const length = selectedIndices?.length ?? dbf.activeRecordCount;
   const rows: Record<string, unknown>[] = Array.from({ length }, () => Object.create(null));
-  for (const [index, { type, width, offset }] of fields.entries()) {
+  for (const [index, field] of fields.entries()) {
     const name = names[index];
-    const raw = (row: number) => read(headerBytes + row * recordBytes + offset, width);
-    const numeric = type === "N" || type === "F" || type === "O";
-    const preserveText = numeric && width >= 16 && needsNumericText(
-      activeRecordCount, row => raw(activeIndices?.[row] ?? row),
-    );
+    const readValue = (row: number) => read(headerBytes + row * recordBytes + field.offset, field.width);
+    const preserveText = shouldPreserveNumericText(field, dbf, readValue);
     for (let i = 0; i < rows.length; i++) {
-      const text = raw(indices?.[i] ?? i);
-      rows[i][name] = preserveText ? text || null : decodeValue(type, text);
+      const text = readValue(indices?.[i] ?? i);
+      rows[i][name] = preserveText ? text || null : decodeValue(field.type, text);
     }
   }
   return rows;

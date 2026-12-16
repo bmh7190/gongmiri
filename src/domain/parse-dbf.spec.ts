@@ -81,6 +81,17 @@ describe("DBF field values", () => {
     expect(summarizeCollection(data, "test").columns[0]).toMatchObject({ uniqueCount: 3, dataType: "string" });
   });
 
+  it("uses active rows outside the sample at the 16-digit precision boundary", () => {
+    const dbf = singleFieldDbf("N", 16, ["00042", "9007199254740992", ""]);
+    const sample = () => parseDbfProperties(dbf, undefined, "auto", [0, 2]).map(row => row.VALUE);
+    expect(sample()).toEqual(["00042", null]);
+
+    const header = new DataView(dbf);
+    const secondRow = header.getUint16(8, true) + header.getUint16(10, true);
+    header.setUint8(secondRow, 0x2a);
+    expect(sample()).toEqual([42, null]);
+  });
+
   it("checks signed integers across the source without changing safe numeric samples", () => {
     const sample = (last: string) => parseDbfProperties(
       singleFieldDbf("N", 19, ["00042", "-7.5", last]), undefined, "auto", [1, 0],
