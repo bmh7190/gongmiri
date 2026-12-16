@@ -1,4 +1,18 @@
-export const createPopupContent = (
+import { Popup, type LngLat, type Map } from "maplibre-gl";
+
+export function createFeaturePopup(
+  map: Map,
+  position: LngLat,
+  title: string,
+  properties: Record<string, unknown>,
+) {
+  return new Popup({ closeButton: true, closeOnMove: false, maxWidth: "340px" })
+    .setLngLat(position)
+    .setDOMContent(createPopupContent(title, properties))
+    .addTo(map);
+}
+
+const createPopupContent = (
   title: string,
   properties: Record<string, unknown>,
 ) => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
-import type { GeoJSONSource, MapLayerMouseEvent } from "maplibre-gl";
+import type { GeoJSONSource } from "maplibre-gl";
 import type {
   FeatureCollectionGeometry,
   FeatureGeometry,
@@ -15,12 +15,10 @@ import {
   releaseTileSet,
 } from "./tile-protocol";
 import { TILE_MAX_ZOOM } from "./tile-constants";
-import {
-  addDataLayers, CLUSTER_CIRCLES, CLUSTER_POINTS, CLUSTER_SOURCE,
-  LINE, POINT, POLYGON_FILL, SELECTED_SOURCE_ID, SOURCE_ID,
-} from "./map-layers";
+import { addDataLayers, CLUSTER_SOURCE, SELECTED_SOURCE_ID, SOURCE_ID } from "./map-layers";
+import { focusGeometry, registerMapInteractions } from "./map-interactions";
 import { applyVisualization } from "./map-style";
-import { createPopupContent } from "./map-popup";
+import { createFeaturePopup } from "./map-popup";
 
 const STYLE_URL = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
 
@@ -104,39 +102,12 @@ export const useMapLibre = ({
       });
       addDataLayers(map);
 
-      const click = (event: MapLayerMouseEvent) => {
-        const feature = event.features?.[0];
-        const id = feature?.id;
-        if (id !== undefined && id !== null) onSelectRef.current(String(id));
-        if (feature) {
+      registerMapInteractions(map, {
+        onSelect: id => onSelectRef.current(id),
+        showPopup: (position, properties) => {
           popupRef.current?.remove();
-          popupRef.current = new maplibregl.Popup({
-            closeButton: true,
-            closeOnMove: false,
-            maxWidth: "340px",
-          })
-            .setLngLat(event.lngLat)
-            .setDOMContent(
-              createPopupContent(
-                popupTitleRef.current,
-                feature.properties ?? {},
-              ),
-            )
-            .addTo(map);
-        }
-      };
-      for (const layer of [POLYGON_FILL, LINE, POINT, CLUSTER_POINTS]) {
-        map.on("click", layer, click);
-        map.on("mouseenter", layer, () => { map.getCanvas().style.cursor = "pointer"; });
-        map.on("mouseleave", layer, () => { map.getCanvas().style.cursor = ""; });
-      }
-      map.on("click", CLUSTER_CIRCLES, async (event) => {
-        const clusterId = event.features?.[0]?.properties?.cluster_id;
-        if (typeof clusterId !== "number") return;
-        const source = map.getSource(CLUSTER_SOURCE) as GeoJSONSource | undefined;
-        if (!source) return;
-        const zoom = await source.getClusterExpansionZoom(clusterId);
-        map.easeTo({ center: event.lngLat, zoom, duration: 450 });
+          popupRef.current = createFeaturePopup(map, position, popupTitleRef.current, properties);
+        },
       });
       setReady(true);
     });
@@ -194,24 +165,7 @@ export const useMapLibre = ({
     );
     const selectionChanged = lastSelectedRef.current !== selectedId;
     lastSelectedRef.current = selectedId;
-    if (selectionChanged && feature) {
-      const bounds = computeBounds({
-        type: "FeatureCollection",
-        features: [feature],
-      });
-      if (bounds) {
-        const [[minX, minY], [maxX, maxY]] = bounds;
-        if (minX === maxX && minY === maxY) {
-          map.easeTo({
-            center: [minX, minY],
-            zoom: Math.max(map.getZoom(), 10),
-            duration: 450,
-          });
-        } else {
-          map.fitBounds(bounds, { padding: 56, maxZoom: 14, duration: 450 });
-        }
-      }
-    }
+    if (selectionChanged && feature) focusGeometry(map, feature.geometry);
   }, [ready, selectedId, selectedFeature]);
 
   return { containerRef, ready, error };
