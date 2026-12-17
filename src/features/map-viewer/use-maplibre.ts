@@ -49,7 +49,7 @@ export const useMapLibre = ({
   const popupTitleRef = useRef(popupTitle);
   const popupRef = useRef<maplibregl.Popup | null>(null);
   const selectedId = selectedFeature?.id;
-  const lastSelectedRef = useRef(selectedId);
+  const lastSelection = useRef({ collection, selectedId });
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
 
@@ -130,6 +130,8 @@ export const useMapLibre = ({
     const source = map.getSource(SOURCE_ID) as
       | (maplibregl.VectorTileSource & { setTiles?: (tiles: string[]) => void })
       | undefined;
+    popupRef.current?.remove();
+    popupRef.current = null;
     const nextTiles = createTileSet(collection);
     source?.setTiles?.([nextTiles.url]);
     releaseTileSet(tileKeyRef.current);
@@ -163,10 +165,13 @@ export const useMapLibre = ({
         ? { type: "FeatureCollection", features: [{ ...feature, geometry: feature.geometry }] }
         : EMPTY,
     );
-    const selectionChanged = lastSelectedRef.current !== selectedId;
-    lastSelectedRef.current = selectedId;
-    if (selectionChanged && feature) focusGeometry(map, feature.geometry);
-  }, [ready, selectedId, selectedFeature]);
+    // A new result set should keep the full extent even if the focused row changed.
+    const previous = lastSelection.current;
+    lastSelection.current = { collection, selectedId };
+    if (previous.collection === collection && previous.selectedId !== selectedId && feature) {
+      focusGeometry(map, feature.geometry);
+    }
+  }, [ready, collection, selectedId, selectedFeature]);
 
   return { containerRef, ready, error };
 };

@@ -23,10 +23,11 @@ type ResultProps = {
 export default function ResultPanels({ dataset, inspection, srid }: ResultProps) {
   const { t } = useTranslation();
   const [activeResultPanel, setActiveResultPanel] = useState<ResultPanel>("map");
-  const { feature, selectedId, select } = useFeatureSelection(dataset?.collection);
   const exportDialog = useExportDialog();
   const { visualization, hasPoints, update } = useVisualization(dataset);
   const table = useTableState(dataset?.result.columns, dataset?.collection);
+  const visible = table.query.result;
+  const { feature, selectedId, select } = useFeatureSelection(visible);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -50,7 +51,9 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
         >
           <Suspense fallback={<div className="react-map-loading">{t("map.loading")}</div>}>
             <MapViewer
-              collection={collection}
+              collection={visible}
+              totalRows={collection.features.length}
+              onReset={visible === collection ? undefined : table.query.reset}
               selectedFeature={feature}
               onSelect={select}
               visualization={visualization}
