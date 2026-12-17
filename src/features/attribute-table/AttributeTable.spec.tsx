@@ -52,7 +52,7 @@ describe("AttributeTable", () => {
         <TestTable data={data} fields={fields} />
       </I18nextProvider>,
     );
-    expect(html).toContain("grid-template-columns:54px 108px");
+    expect(html).toContain("grid-template-columns:92px 108px");
     expect(html).toContain("Pin __rowNumber column left");
   });
 
@@ -82,7 +82,7 @@ describe("AttributeTable", () => {
     expect(html).toContain("Search column");
     expect(html).toContain('type="search"');
     expect(html).toContain("Columns 2/2");
-    expect(html).not.toContain("selected for export");
+    expect(html).toContain("Check row 1 for export");
     expect(html).not.toContain("features for export");
     expect(html).toContain('aria-label="Export"');
     expect(html).toContain('aria-expanded="false"');
@@ -99,7 +99,7 @@ describe("AttributeTable", () => {
     expect(html).toContain("Move name column");
     expect(html).toContain('aria-pressed="false"');
     expect(html).not.toContain("Sort column");
-    expect(html).toContain("grid-template-columns:54px 108px 108px");
+    expect(html).toContain("grid-template-columns:92px 108px 108px");
     expect(html).not.toContain("react-table__resizer");
   });
 

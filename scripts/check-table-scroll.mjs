@@ -278,6 +278,21 @@ async function checkGridInteractions(cdp, initial) {
   }
   await delay(100);
   interactionStates.push({ stage: "select-cell", ...(await readState(cdp)) });
+  const checkbox = await cdp.evaluate(`(() => {
+    const grid = document.querySelector(".react-table__grid").getBoundingClientRect();
+    const check = [...document.querySelectorAll(".react-table__check input")].find(input => {
+      const rect = input.getBoundingClientRect();
+      return rect.top > grid.top + 36 && rect.bottom < grid.bottom;
+    });
+    const rect = check.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  })()`);
+  for (const expected of [1, 0]) {
+    await clickAt(cdp, checkbox.x, checkbox.y);
+    await delay(100);
+    assert.equal(await cdp.evaluate("document.querySelectorAll('.react-table__check input:checked').length"), expected);
+    interactionStates.push({ stage: "check-row-" + expected, ...(await readState(cdp)) });
+  }
   const scrollIntoViewCalls = await cdp.evaluate("window.__gongmiriScrollIntoViewCalls");
   assert.equal(
     scrollIntoViewCalls.length,
@@ -300,8 +315,8 @@ async function checkTableMenus(cdp) {
     selectionCheckboxCount: document.querySelectorAll('.react-table__grid input[type="checkbox"]').length,
     hasSelectionCount: Boolean(document.querySelector('.react-table__selection-count')),
   }))()`);
-  assert.equal(exportUi.selectionCheckboxCount, 0, "Deferred export selection checkboxes returned.");
-  assert.equal(exportUi.hasSelectionCount, false, "Deferred export selection count returned.");
+  assert.ok(exportUi.selectionCheckboxCount > 0, "Rows should have export checkboxes.");
+  assert.equal(exportUi.hasSelectionCount, false, "Rows should start unchecked.");
 
   const exportDialogOpened = await clickAndCheckPosition(cdp, ".react-table__export-button", "open export dialog");
   const exportDialogState = await cdp.evaluate(`(() => ({
@@ -310,8 +325,8 @@ async function checkTableMenus(cdp) {
     selectedOptionCount: document.querySelectorAll('.react-export-dialog option[value="selected"]').length,
   }))()`);
   assert.equal(exportDialogState.dialogOpen, true, "Export dialog did not open.");
-  assert.equal(exportDialogState.scopeSelectCount, 0, "Deferred export scope control returned.");
-  assert.equal(exportDialogState.selectedOptionCount, 0, "Deferred selected export option returned.");
+  assert.equal(exportDialogState.scopeSelectCount, 1, "CSV should offer export scope.");
+  assert.equal(exportDialogState.selectedOptionCount, 1, "Missing checked rows option.");
   await cdp.evaluate(`document.querySelector('.react-export-dialog__close')?.click()`);
   await delay(100);
 

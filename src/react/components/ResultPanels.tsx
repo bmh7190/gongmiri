@@ -94,6 +94,8 @@ export default function ResultPanels({ dataset, inspection, srid }: ResultProps)
       {exportDialog.request !== null && (
         <ExportDialog
           collection={collection}
+          filtered={visible === collection ? undefined : visible}
+          checked={table.checked.ids.size ? table.checked.rows : undefined}
           fileName={result.fileName}
           parseMode={dataset.mode}
           sourceProjection={exportProjection(inspection, srid)}

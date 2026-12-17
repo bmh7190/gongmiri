@@ -4,7 +4,7 @@ import type { TableState } from "./use-table-state";
 
 export default function AttributeSearch({ table }: { table: TableState }) {
   const { t, i18n } = useTranslation();
-  const { columnOrder, query } = table;
+  const { columnOrder, query, checked } = table;
   const { current, update, reset, result, total, pending } = query;
   const count = result.features.length;
   const formatted = total.toLocaleString(i18n.language);
@@ -24,12 +24,22 @@ export default function AttributeSearch({ table }: { table: TableState }) {
         </button>
       </div>
       <AttributeFilters table={table} />
-      <output aria-busy={pending}>
-        {count === total
-          ? t("table.rowCount", { formatted })
-          : t("table.filteredRowCount", { total: formatted, filtered: count.toLocaleString(i18n.language) })}
-        {count === 0 && ` · ${t("table.noMatches")}`}
-      </output>
+      <div className="react-table__counts">
+        <output aria-busy={pending}>
+          {count === total
+            ? t("table.rowCount", { formatted })
+            : t("table.filteredRowCount", { total: formatted, filtered: count.toLocaleString(i18n.language) })}
+          {count === 0 && ` · ${t("table.noMatches")}`}
+        </output>
+        {checked.ids.size > 0 && (
+          <div className="react-table__selection-count">
+            <span role="status">
+              {t("table.checkedRows", { total: checked.ids.size, visible: checked.rows.length })}
+            </span>
+            <button type="button" onClick={checked.clear}>{t("table.clearChecked")}</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
