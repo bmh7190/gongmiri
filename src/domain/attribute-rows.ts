@@ -3,6 +3,9 @@ export type AttributeRow = {
   properties: Record<string, unknown>;
 };
 
+export const isEmptyAttribute = (value: unknown) =>
+  value == null || (typeof value === "string" && value.trim() === "");
+
 const searchableValue = (value: unknown): string => {
   if (value === null || value === undefined) return "";
   if (typeof value === "object") {

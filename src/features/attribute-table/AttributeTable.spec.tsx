@@ -72,7 +72,8 @@ describe("AttributeTable", () => {
       </I18nextProvider>,
     );
 
-    expect(html).not.toContain("Filter column");
+    expect(html).toContain("Filter column");
+    expect(html).toContain("Detailed filters");
     expect(html).not.toContain("Empty values");
     expect(html).not.toContain("Minimum");
     expect(html).not.toContain("Maximum");

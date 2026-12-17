@@ -1,3 +1,4 @@
+import { isEmptyAttribute } from "./attribute-rows";
 import type {
   ColumnStat,
   FeatureCollectionGeometry,
@@ -48,12 +49,7 @@ export const summarizeCollection = (
       aggregates.set(name, aggregate);
     }
 
-    const isEmpty =
-      value === null ||
-      value === undefined ||
-      (typeof value === "string" && value.trim() === "");
-
-    if (isEmpty) return;
+    if (isEmptyAttribute(value)) return;
 
     aggregate.filled += 1;
     const valueType = detectValueType(value);

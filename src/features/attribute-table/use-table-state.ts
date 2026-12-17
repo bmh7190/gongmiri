@@ -17,7 +17,7 @@ export function useTableState(columns?: ColumnStat[], collection?: FeatureCollec
       : Object.keys(collection?.features[0]?.properties ?? {}),
     [columns, collection],
   );
-  const query = useAttributeQuery(collection, columnOrder);
+  const query = useAttributeQuery(collection, columnOrder, columns);
   const layout = useMemo(() => reconcileLayout(savedLayout, columnOrder), [savedLayout, columnOrder]);
   const { visible, pins } = useMemo(() => resolveLayout(layout), [layout]);
   const dispatch = useCallback((action: ColumnAction) => {

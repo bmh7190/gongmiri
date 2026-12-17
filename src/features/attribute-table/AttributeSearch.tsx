@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import AttributeFilters from "./AttributeFilters";
 import type { TableState } from "./use-table-state";
 
 export default function AttributeSearch({ table }: { table: TableState }) {
@@ -18,10 +19,11 @@ export default function AttributeSearch({ table }: { table: TableState }) {
         </select>
         <input type="search" aria-label={t("table.search")} placeholder={t("table.search")}
           value={current.text} onChange={event => update({ text: event.target.value })} />
-        <button type="button" onClick={reset} disabled={!current.text && !current.searchColumn}>
+        <button type="button" onClick={reset} disabled={!current.text && !current.searchColumn && !current.filterColumn}>
           {t("table.resetQuery")}
         </button>
       </div>
+      <AttributeFilters table={table} />
       <output aria-busy={pending}>
         {count === total
           ? t("table.rowCount", { formatted })
