@@ -129,6 +129,34 @@
 }
 .react-table__pin-actions button:hover { border-color: var(--color-border); background: var(--color-surface); }
 .react-table__pin-actions button.is-active { border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-soft); }
+.react-table__tools { display: grid; gap: 10px; min-width: 0; }
+.react-table__search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  gap: 8px;
+}
+.react-table__tools :is(input, select, button) {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+.react-table__tools button { cursor: pointer; font-weight: 600; }
+.react-table__tools button:hover:not(:disabled) {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+}
+.react-table__tools button:disabled { cursor: default; opacity: .5; }
+.react-table__tools output { color: var(--color-text-muted); font-size: 12px; }
+@media (max-width: 480px) {
+  .react-table__search { grid-template-columns: minmax(0, 1fr) auto; }
+  .react-table__search select { grid-column: 1 / -1; }
+}
 .react-table__grid {
   --rdg-selection-color: var(--color-primary);
   --rdg-color: var(--color-text);

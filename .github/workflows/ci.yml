@@ -43,5 +43,6 @@ jobs:
         run: |
           node scripts/verify-column-resize.mjs --invalid-zip
           node scripts/verify-column-resize.mjs --granted-downloads
+          node scripts/verify-column-resize.mjs --explore
           npm run verify:export
           node scripts/verify-column-resize.mjs --reopen
