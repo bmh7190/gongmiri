@@ -277,12 +277,31 @@ button, select, input { accent-color: var(--color-primary); }
 .react-columns-empty { margin: 12px 0; color: var(--color-text-muted); }
 .react-columns article {
   display: grid;
+  align-content: start;
   gap: 7px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   padding: 12px;
 }
 .react-column-meta { display: flex; flex-wrap: wrap; justify-content: flex-start !important; gap: 6px; }
+.react-columns-note { color: var(--color-text-muted); font-size: 13px; }
+.react-column-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.react-column-warnings:empty { display: none; }
+.react-column-warnings li {
+  border-radius: 6px;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-warning-text);
+  background: var(--color-warning-soft);
+}
 .react-columns-pagination {
   display: flex;
   align-items: center;
